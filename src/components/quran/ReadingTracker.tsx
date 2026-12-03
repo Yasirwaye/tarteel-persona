@@ -25,12 +25,14 @@ export default function ReadingTracker({
   totalAyahs,
 }: ReadingTrackerProps) {
   useEffect(() => {
-    // Use getState() to avoid subscribing — we only write, never read
+    // Use getState() to avoid subscribing. Reopening the surah keeps the
+    // place reached in it (the mushaf updates it page by page)
+    const last = useReaderStore.getState().lastRead;
     useReaderStore.getState().setLastRead({
       surahId,
       surahName,
       surahNameArabic,
-      ayahNumber: 1,
+      ayahNumber: last?.surahId === surahId ? last.ayahNumber : 1,
       totalAyahs,
     });
   }, [surahId, surahName, surahNameArabic, totalAyahs]);

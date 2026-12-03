@@ -48,7 +48,7 @@ import { useAudioStore } from "@/stores/audioStore";
 import { scoreRecitation, splitQuranWords } from "@/lib/arabicUtils";
 import LiveRecitationView from "./LiveRecitationView";
 import RecitationLegend from "./RecitationLegend";
-import ReciteButton from "./ReciteButton";
+import ReciteButton, { type ReciteMode } from "./ReciteButton";
 import SurahInsightsSheet from "@/components/key-messages/SurahInsightsSheet";
 import VerseActionsSheet from "@/components/quran/VerseActionsSheet";
 import { hasKeyMessages } from "@/data/key-messages";
@@ -96,6 +96,21 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   const [viewMode, setViewMode] = useState<ViewMode>("mushaf");
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
   const [reciteMenuOpen, setReciteMenuOpen] = useState(false);
+  // What the mic button does: the option last chosen from its menu (kept between visits)
+  const [reciteMode, setReciteModeState] = useState<ReciteMode>(() => {
+    try {
+      const m = localStorage.getItem("recite-mode");
+      return m === "listen" || m === "test" ? m : "recite";
+    } catch {
+      return "recite";
+    }
+  });
+  const setReciteMode = (m: ReciteMode) => {
+    setReciteModeState(m);
+    try {
+      localStorage.setItem("recite-mode", m);
+    } catch {}
+  };
   // First ayah of the mushaf page on screen, so Listen starts from there
   const pageStartAyahRef = useRef(1);
   const setNavPosition = useMushafNavStore((s) => s.setPosition);
@@ -105,8 +120,16 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
       pageStartAyahRef.current = info.firstAyah;
       setNavPosition({ surahId: surah.id, ...info });
       addRecentRead({ surahId: surah.id, ayahNumber: info.firstAyah, page: info.page });
+      // Home's "Continue Reading" opens this page, not the surah's start
+      useReaderStore.getState().setLastRead({
+        surahId: surah.id,
+        surahName: surah.name,
+        surahNameArabic: surah.nameArabic,
+        ayahNumber: info.firstAyah,
+        totalAyahs: surah.versesCount,
+      });
     },
-    [surah.id, setNavPosition, addRecentRead]
+    [surah.id, surah.name, surah.nameArabic, surah.versesCount, setNavPosition, addRecentRead]
   );
   // The navbar's surah box only applies while the mushaf is on screen
   useEffect(() => {
@@ -144,7 +167,8 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   // Reading or reciting: the screen stays on without touching it
   useKeepAwake(true);
   const { addAttempt } = useRecitationStore();
-  const { playSurah, playRange } = useAudioStore();
+  const { playSurah, playRange, stop: stopAudio } = useAudioStore();
+  const isListening = useAudioStore((s) => s.isPlaying && s.currentSurahId === surah.id);
 
   // Build expected text — either full surah or just retry range
   const { expectedText, expectedWords, wordAyahMap, activeAyahs } = useMemo(() => {
@@ -731,7 +755,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 8 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute bottom-full left-0 mb-2 w-44 p-1 rounded-2xl glass border border-white/[0.08] shadow-2xl"
+                      className="absolute bottom-full left-0 mb-2 w-44 p-1 rounded-2xl bg-surface-950/90 backdrop-blur-xl border border-white/[0.14] shadow-2xl"
                     >
                       {VIEW_MODES.map((m) => {
                         const Icon = m.icon;
@@ -762,7 +786,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
               </AnimatePresence>
               <button
                 onClick={() => setLayoutMenuOpen((v) => !v)}
-                className="relative w-12 h-12 rounded-full glass border border-white/[0.08] shadow-xl flex items-center justify-center text-surface-200 hover:text-surface-50 transition-all"
+                className="relative w-12 h-12 rounded-full bg-surface-950/90 backdrop-blur-xl border border-white/[0.14] shadow-xl flex items-center justify-center text-surface-200 hover:text-surface-50 transition-all"
                 title="Layout"
                 aria-label="Change layout"
               >
@@ -776,7 +800,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
                 "w-12 h-12 rounded-full border shadow-xl flex items-center justify-center transition-all",
                 hideArabic
                   ? "bg-purple-900/60 border-purple-700/40 text-purple-200"
-                  : "glass border-white/[0.08] text-surface-200 hover:text-surface-50"
+                  : "bg-surface-950/90 backdrop-blur-xl border-white/[0.14] text-surface-200 hover:text-surface-50"
               )}
               title={hideArabic ? "Show text" : "Hide text (test yourself)"}
               aria-label={hideArabic ? "Show text" : "Hide text"}
@@ -787,7 +811,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
             {hasKeyMessages(surah.id) && (
               <button
                 onClick={() => setInsightsOpen(true)}
-                className="w-12 h-12 rounded-full glass border border-white/[0.08] shadow-xl flex items-center justify-center text-gold-400 hover:text-gold-300 transition-all"
+                className="w-12 h-12 rounded-full bg-surface-950/90 backdrop-blur-xl border border-white/[0.14] shadow-xl flex items-center justify-center text-gold-400 hover:text-gold-300 transition-all"
                 title="Key messages & insights"
                 aria-label="Key messages and insights"
               >
@@ -796,7 +820,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
             )}
 
             {stage === "live" && (
-              <div className="flex items-center gap-2 px-3 h-12 rounded-full glass border border-white/[0.08] shadow-xl">
+              <div className="flex items-center gap-2 px-3 h-12 rounded-full bg-surface-950/90 backdrop-blur-xl border border-white/[0.14] shadow-xl">
                 {isProcessing ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 text-primary-400 animate-spin" />
@@ -816,7 +840,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
             {strayWords.length > 0 && (
               <div
                 dir="rtl"
-                className="min-w-0 flex-1 h-12 px-4 flex items-center rounded-full glass border border-amber-500/30 shadow-xl font-arabic text-lg text-amber-100 truncate"
+                className="min-w-0 flex-1 h-12 px-4 flex items-center rounded-full bg-surface-950/90 backdrop-blur-xl border border-amber-500/30 shadow-xl font-arabic text-lg text-amber-100 truncate"
                 aria-label="Heard, not in this verse"
                 title="Heard, not in this verse"
               >
@@ -827,7 +851,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
             {retryRange && stage !== "live" && (
               <button
                 onClick={handleRetryAll}
-                className="h-12 px-4 rounded-full glass border border-white/[0.08] shadow-xl text-xs text-amber-300 transition-all"
+                className="h-12 px-4 rounded-full bg-surface-950/90 backdrop-blur-xl border border-white/[0.14] shadow-xl text-xs text-amber-300 transition-all"
                 title="Back to full surah"
               >
                 Verse {retryRange.fromAyah} · Full
@@ -844,7 +868,10 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
               onMenuOpenChange={setReciteMenuOpen}
               onStart={handleStartReciting}
               onStop={handleStopReciting}
-              onListen={handlePlayReference}
+              mode={reciteMode}
+              onModeChange={setReciteMode}
+              isListening={isListening}
+              onListen={() => (isListening ? stopAudio() : handlePlayReference())}
               onRecite={handleRecite}
               onTest={handleTest}
             />
