@@ -452,9 +452,17 @@ export default function MushafView({
     fit();
     // Page fonts arrive after the first paint
     void document.fonts?.ready.then(fit);
-    const ro = new ResizeObserver(fit);
+    // Refit on the next frame, not inside the observer (resizing there loops)
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     ro.observe(root);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [mushafLayout, mushafTheme, currentPageNumber, madaniPage, fitHeight, fullBleed?.pageHeader]);
 
   if (pageNumbers.length === 0) {

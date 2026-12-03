@@ -47,17 +47,50 @@ function getGreeting(): string {
   return "Good night 🌙";
 }
 
+const HIJRI_MONTHS = [
+  "Muharram", "Safar", "Rabi' I", "Rabi' II", "Jumada I", "Jumada II",
+  "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah",
+];
+
+/**
+ * Today's Hijri date ("Jumada II 23, 1448 AH"). Numbers come from the Umm
+ * al-Qura calendar when the browser has it; the month names are our own, since
+ * some (Android's WebView) fall back to Gregorian names and a "BC" era. Without
+ * Islamic calendar support the tabular (arithmetic) calendar is used.
+ */
 function getIslamicDate(): string {
+  const now = new Date();
   try {
-    const formatter = new Intl.DateTimeFormat("en-TN-u-ca-islamic-umalqura", {
+    const fmt = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
       day: "numeric",
-      month: "long",
+      month: "numeric",
       year: "numeric",
     });
-    return formatter.format(new Date()).replace(/\sAH$/, " AH");
+    if (fmt.resolvedOptions().calendar.startsWith("islamic")) {
+      const part = (t: string) => Number(fmt.formatToParts(now).find((p) => p.type === t)?.value);
+      const [d, m, y] = [part("day"), part("month"), part("year")];
+      if (d && m >= 1 && m <= 12 && y > 1300) return `${HIJRI_MONTHS[m - 1]} ${d}, ${y} AH`;
+    }
   } catch {
-    return "";
+    // fall through to the arithmetic calendar
   }
+  // Tabular Islamic calendar from the Julian day number
+  const jd = Math.floor(now.getTime() / 86400000 + 2440587.5);
+  const l0 = jd - 1948440 + 10632;
+  const n = Math.floor((l0 - 1) / 10631);
+  const l1 = l0 - 10631 * n + 354;
+  const j =
+    Math.floor((10985 - l1) / 5316) * Math.floor((50 * l1) / 17719) +
+    Math.floor(l1 / 5670) * Math.floor((43 * l1) / 15238);
+  const l2 =
+    l1 -
+    Math.floor((30 - j) / 15) * Math.floor((17719 * j) / 50) -
+    Math.floor(j / 16) * Math.floor((15238 * j) / 43) +
+    29;
+  const m = Math.floor((24 * l2) / 709);
+  const d = l2 - Math.floor((709 * m) / 24);
+  const y = 30 * n + j - 30;
+  return `${HIJRI_MONTHS[m - 1]} ${d}, ${y} AH`;
 }
 
 const NO_PAGES = {};

@@ -490,6 +490,9 @@ function ToggleRow({
       </div>
       <button
         onClick={() => onChange(!value)}
+        role="switch"
+        aria-checked={value}
+        aria-label={label}
         className={cn(
           "relative w-11 h-6 rounded-full transition-colors flex-shrink-0",
           value ? "bg-primary-600" : "bg-surface-700"

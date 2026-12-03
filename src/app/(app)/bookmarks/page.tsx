@@ -98,7 +98,9 @@ export default function BookmarksPage() {
                       removeBookmark(bookmark.surahId, bookmark.ayahNumber);
                       toast.success("Bookmark removed");
                     }}
-                    className="p-2 rounded-lg text-surface-500 hover:text-red-400 hover:bg-red-900/20 transition-all opacity-0 group-hover:opacity-100"
+                    // Phones have no hover: always visible there
+                    className="p-2 rounded-lg text-surface-500 hover:text-red-400 hover:bg-red-900/20 transition-all md:opacity-0 md:group-hover:opacity-100"
+                    aria-label="Delete bookmark"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

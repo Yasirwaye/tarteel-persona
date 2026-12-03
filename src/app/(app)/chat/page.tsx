@@ -165,8 +165,8 @@ export default function ChatPage() {
     [addMessage, updateLastAssistantMessage]
   );
 
-  const handleSend = async () => {
-    const text = input.trim();
+  const handleSend = async (override?: string) => {
+    const text = (override ?? input).trim();
     if (!text || isStreaming) return;
 
     let convId = activeConversationId;
@@ -256,9 +256,9 @@ export default function ChatPage() {
     inputRef.current?.focus();
   };
 
+  // A suggested question is asked right away
   const handleSuggested = (q: string) => {
-    setInput(q);
-    inputRef.current?.focus();
+    void handleSend(q);
   };
 
   const handleRename = (id: string) => {
@@ -422,6 +422,7 @@ export default function ChatPage() {
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="p-2 rounded-xl text-surface-400 hover:text-surface-100 hover:bg-surface-800/60 transition-all"
+              aria-label="Chat history"
             >
               <History className="w-4 h-4" />
             </button>
@@ -441,6 +442,7 @@ export default function ChatPage() {
           <button
             onClick={handleNewChat}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-800/60 border border-white/[0.06] text-surface-300 hover:bg-surface-800 text-xs font-medium transition-all"
+            aria-label="New chat"
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">New Chat</span>
@@ -593,8 +595,9 @@ export default function ChatPage() {
             ) : (
               <button
                 type="button"
-                onClick={handleSend}
+                onClick={() => handleSend()}
                 disabled={!input.trim()}
+                aria-label="Send"
                 className={cn(
                   "w-12 h-12 rounded-2xl flex items-center justify-center transition-all flex-shrink-0",
                   input.trim()
