@@ -158,6 +158,19 @@ export default function MushafView({
     }
     return map;
   }, [recitationWords]);
+  // Recited past, verdict still coming: shown (uncoloured) even with verses hidden
+  const revealedSet = useMemo(() => {
+    const set = new Set<string>();
+    if (!recitationWords?.some((w) => w.revealed)) return set;
+    const seen = new Map<string, number>();
+    for (const w of recitationWords) {
+      const key = `${w.surahId}:${w.ayahNumber}`;
+      const idx = seen.get(key) ?? 0;
+      seen.set(key, idx + 1);
+      if (w.revealed) set.add(`${key}:${idx}`);
+    }
+    return set;
+  }, [recitationWords]);
   // Get list of unique pages from ayahs
   const pageNumbers = useMemo(() => {
     const set = new Set<number>();
@@ -615,7 +628,8 @@ export default function MushafView({
                           const shouldHide =
                             hideArabic &&
                             !isEndOfAyah &&
-                            (!recitationStatus || recitationStatus === "pending");
+                            (!recitationStatus || recitationStatus === "pending") &&
+                            !revealedSet.has(`${word.surahId}:${word.ayahNumber}:${wordIdx.get(word)}`);
 
                           if (shouldHide) {
                             return (

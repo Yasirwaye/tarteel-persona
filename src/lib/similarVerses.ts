@@ -169,6 +169,8 @@ interface Stream {
   pairs?: Map<string, number[]>;
   /** Shortest 3 words (in key letters) that may decide a place on their own (loose keys: never) */
   minLetters: number;
+  /** Fewest 3-word runs that must agree (sound keys fold short words together: من/ما) */
+  minVotes: number;
 }
 
 /**
@@ -183,13 +185,28 @@ function looseKey(word: string): string {
   return w.replace(/ا/g, "") || w;
 }
 
-// Exact spelling decides first; the loose keys only when it can't (a misheard
-// ال or و, a modern spelling), so they never make a clear phrase ambiguous
-const streams: Record<"exact" | "loose", Promise<Stream> | null> = { exact: null, loose: null };
+/**
+ * A word's sound key: the loose key with each group of letters a speech model
+ * mixes up in recitation folded into one (ر/ل, ق/خ/غ/ك, ط/ض/ت/د/ذ/ظ, س/ص/ث/ز,
+ * ح/ع/ه, م/ن): الطير heard الطيل, ويقبضن heard ويخبطن.
+ */
+const SOUND_FOLD: Record<string, string> = {};
+for (const [to, from] of [["ق", "خغك"], ["ت", "طضظدذ"], ["س", "صثز"], ["ه", "حع"], ["ل", "ر"], ["ن", "م"]] as const) {
+  for (const ch of from) SOUND_FOLD[ch] = to;
+}
+function soundKey(word: string): string {
+  return [...looseKey(word)].map((ch) => SOUND_FOLD[ch] ?? ch).join("").replace(/(.)\1+/g, "$1");
+}
 
-function loadStream(kind: "exact" | "loose"): Promise<Stream> {
+// Exact spelling decides first; the loose keys only when it can't (a misheard
+// ال or و, a modern spelling), then the sound keys: each never makes a clear
+// phrase ambiguous
+type StreamKind = "exact" | "loose" | "sound";
+const streams: Record<StreamKind, Promise<Stream> | null> = { exact: null, loose: null, sound: null };
+
+function loadStream(kind: StreamKind): Promise<Stream> {
   streams[kind] ??= loadCorpus().then((c) => {
-    const key = kind === "exact" ? normalizeRecitationWord : looseKey;
+    const key = kind === "exact" ? normalizeRecitationWord : kind === "loose" ? looseKey : soundKey;
     const words: string[] = [];
     const verseAt: number[] = [];
     c.display.forEach((ws, v) =>
@@ -205,7 +222,7 @@ function loadStream(kind: "exact" | "loose"): Promise<Stream> {
       if (list) list.push(i);
       else grams.set(g, [i]);
     }
-    return { key, words, verseAt, grams, minLetters: kind === "exact" ? 12 : Infinity };
+    return { key, words, verseAt, grams, minLetters: kind === "exact" ? 12 : Infinity, minVotes: kind === "sound" ? 3 : 1 };
   });
   return streams[kind]!;
 }
@@ -230,7 +247,7 @@ export interface RecitationPlace {
  */
 export async function locateRecitation(heard: string): Promise<RecitationPlace | null> {
   const c = await loadCorpus();
-  for (const kind of ["exact", "loose"] as const) {
+  for (const kind of ["exact", "loose", "sound"] as const) {
     const st = await loadStream(kind);
     const words = heard.split(/\s+/).map(st.key).filter(Boolean).slice(-20);
     const at = placeIn(st, words) ?? (kind === "loose" ? placeByPairs(st, words) : null);
@@ -298,7 +315,7 @@ function placeIn(st: Stream, words: string[]): { now: number; from: number } | n
   }
   const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]);
   const best = ranked[0];
-  if (!best) return null;
+  if (!best || best[1] < st.minVotes) return null;
   if (best[1] < 2) {
     // 3 words in a row are enough when they are the latest heard and occur
     // nowhere else in the Quran (إنما الصدقات للفقراء), and long enough that a
@@ -331,4 +348,5 @@ function placeIn(st: Stream, words: string[]): { now: number; from: number } | n
 export function preloadRecitationLocator(): void {
   void loadStream("exact");
   void loadStream("loose");
+  void loadStream("sound");
 }

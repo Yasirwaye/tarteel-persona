@@ -14,6 +14,7 @@ import {
   tokenizeRecitation,
   removeOpeningFormulas,
   containsBasmala,
+  wordsMatch,
   type AlignedStatus,
 } from "@/lib/arabicUtils";
 
@@ -153,6 +154,26 @@ export class RecitationTracker {
         ? { freeStart: true, forcePairTrailing: mode === "end" }
         : { lookback, forcePairTrailing: mode === "end" }
     );
+
+    // Starting anywhere: when the first match lands a word or two into a verse
+    // and as many unmatched words were heard just before it, those were the
+    // verse's first words, misheard (ولقد heard وله): place them there instead
+    // of leaving the verse's opening hidden while the rest shows.
+    if (freeStart && this.verseStarts && a.firstSpokenIdx > 0 && a.leadingExtras > 0) {
+      const f = a.firstSpokenIdx;
+      let vs = f;
+      while (vs > 0 && f - vs < 2 && !this.verseStarts.has(off + vs)) vs--;
+      const n = f - vs;
+      if (this.verseStarts.has(off + vs) && n > 0 && n <= 2 && a.leadingExtras >= n) {
+        const heardBefore = spoken.slice(a.leadingExtras - n, a.leadingExtras);
+        for (let x = 0; x < n; x++) {
+          const ok = wordsMatch(expected[off + vs + x], heardBefore[x]);
+          a.expected[vs + x] = { status: ok ? "correct" : "incorrect", spoken: heardBefore[x] };
+        }
+        a.firstSpokenIdx = vs;
+        a.leadingExtras -= n;
+      }
+    }
 
     // Words already frozen before `base` that turned out to belong elsewhere
     const reflagged: number[] = [];

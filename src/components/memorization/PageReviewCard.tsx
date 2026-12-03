@@ -230,7 +230,7 @@ export default function PageReviewCard({ memorizedPage, onComplete }: Props) {
                     const liveWord = ayahWords[idx];
                     const status = liveWord?.status ?? "pending";
 
-                    if (hideArabic && stage !== "results" && status === "pending") {
+                    if (hideArabic && stage !== "results" && status === "pending" && !liveWord?.revealed) {
                       return (
                         <span key={idx}>
                           <span

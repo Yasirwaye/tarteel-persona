@@ -423,6 +423,20 @@ export function loadQuranVocabulary(): Promise<void> {
   return vocabularyLoading;
 }
 
+/**
+ * Distance for two words heard as one (or one heard as two). The only
+ * difference allowed besides the space is a word-initial hamza's alif, which
+ * connected speech drops: أو نعقل is written ونعقل. A whole short word gone
+ * (جاءهم ما heard جاءهم) stays a mistake.
+ */
+function joinDistance(expected: string, heard: string): number | null {
+  const d = matchDistance(expected, heard);
+  if (d !== null && d <= 0.2) return d;
+  if (expected.startsWith("ا") && matchDistance(expected.slice(1), heard) === 0) return 0.1;
+  if (heard.startsWith("ا") && matchDistance(expected, heard.slice(1)) === 0) return 0.1;
+  return d;
+}
+
 /** Distance if the two normalized words count as a match, otherwise null. */
 function matchDistance(expected: string, heard: string): number | null {
   if (expected === heard) return 0;
@@ -582,7 +596,9 @@ export function alignTokens(
       // that differs by the space only: a looser one let a long
       // word swallow a short word said wrongly next to it (او read as دار)
       if (j >= 2) {
-        const d = matchDistance(expected[i - 1], normalizeRecitationWord(spoken[j - 2] + spoken[j - 1]));
+        const e = expected[i - 1];
+        const heard = normalizeRecitationWord(spoken[j - 2] + spoken[j - 1]);
+        const d = joinDistance(e, heard);
         if (d !== null && d <= MERGE_MAX_DISTANCE) {
           const v = dp[at(i - 1, j - 2)] + MATCH - d - 0.25;
           if (v > best) { best = v; bestOp = 4; }
@@ -590,7 +606,7 @@ export function alignTokens(
       }
       // One spoken word covers two expected words (same rule: nearly exact)
       if (i >= 2) {
-        const d = matchDistance(normalizeRecitationWord(expected[i - 2] + expected[i - 1]), spoken[j - 1]);
+        const d = joinDistance(normalizeRecitationWord(expected[i - 2] + expected[i - 1]), spoken[j - 1]);
         if (d !== null && d <= MERGE_MAX_DISTANCE) {
           const v = dp[at(i - 2, j - 1)] + 2 * MATCH - d - 0.5;
           if (v > best) { best = v; bestOp = 5; }

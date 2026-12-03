@@ -21,8 +21,9 @@ interface MushafNavState {
   /** Ayah chosen by press-and-hold (its menu is open; shown in the surah box) */
   selectedAyah: { surahId: number; ayah: number } | null;
   /** The reciter moved to another surah: start reciting again once it opens */
-  autoRecite: boolean;
-  setAutoRecite: (v: boolean) => void;
+  /** …and in which mode: reciting with the text shown, or a test with it hidden */
+  autoRecite: false | "recite" | "test";
+  setAutoRecite: (v: false | "recite" | "test") => void;
   setPosition: (position: MushafPosition | null) => void;
   requestJump: (surahId: number, ayah: number) => void;
   setChromeHidden: (hidden: boolean) => void;

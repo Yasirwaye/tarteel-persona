@@ -17,6 +17,12 @@ export interface LiveWord {
   expected: string;
   spoken: string | null;
   status: "pending" | WordStatus;
+  /**
+   * Recited past but its verdict not in yet (a mistake awaiting its second
+   * hearing): shown as plain text when verses are hidden, so words appear in
+   * reading order instead of leaving a hole until the verdict lands.
+   */
+  revealed?: boolean;
   index: number;
   surahId: number;
   ayahNumber: number;
@@ -146,6 +152,8 @@ export function useLiveRecitation({
   const expectedRef = useRef(expectedWords);
   expectedRef.current = expectedWords;
   const wordAyahMapRef = useRef(wordAyahMap);
+  // Where a handed-over recitation is known to have started (word index), -1 if not
+  const startWordRef = useRef(-1);
   wordAyahMapRef.current = wordAyahMap;
 
   const cleanup = useCallback(() => {
@@ -168,16 +176,40 @@ export function useLiveRecitation({
 
   /** Engine snapshot → LiveWord statuses (unchanged words keep their identity). */
   const applyUpdate = useCallback((u: EngineUpdate) => {
+    // Words between the first and the last one with a verdict were recited past
+    let first = -1;
+    let last = -1;
+    u.words.forEach((t, i) => {
+      if (t && t.status !== null) {
+        if (first < 0) first = i;
+        last = i;
+      }
+    });
+    // Handed over at a recognized verse: everything from its start was recited
+    const known = startWordRef.current;
+    if (known >= 0 && first > known && last > first) first = known - 1;
+    // Started a word or two into a verse: its opening was said too, just not
+    // heard clearly (ولقد زينا heard as one word) — show it, uncoloured
+    else if (first > 0) {
+      const map = wordAyahMapRef.current;
+      let vs = first;
+      while (vs > 0 && first - vs < 2 && map[vs - 1]?.ayahNumber === map[first]?.ayahNumber && map[vs - 1]?.surahId === map[first]?.surahId) vs--;
+      const atVerseStart = vs === 0 || map[vs - 1]?.ayahNumber !== map[first]?.ayahNumber;
+      if (atVerseStart && vs < first && last > first) first = vs - 1;
+    }
     setState((prev) => ({
       ...prev,
       words: prev.words.map((w, idx) => {
         const t = u.words[idx];
         if (!t || t.status === null) {
-          return w.status === "pending" ? w : { ...w, status: "pending" as const, spoken: null };
+          const revealed = idx > first && idx < last;
+          return w.status === "pending" && !!w.revealed === revealed
+            ? w
+            : { ...w, status: "pending" as const, spoken: null, revealed };
         }
-        return t.status === w.status && t.spoken === w.spoken
+        return t.status === w.status && t.spoken === w.spoken && !w.revealed
           ? w
-          : { ...w, status: t.status, spoken: t.spoken };
+          : { ...w, status: t.status, spoken: t.spoken, revealed: false };
       }),
       currentWordIndex: u.cursor,
       accuracy: u.accuracy,
@@ -225,12 +257,13 @@ export function useLiveRecitation({
       const verseStarts = map
         .map((w, i) => (i === 0 || w.ayahNumber !== map[i - 1].ayahNumber || w.surahId !== map[i - 1].surahId ? i : -1))
         .filter((i) => i >= 0);
+      startWordRef.current = taken?.at
+        ? Math.max(0, map.findIndex((w) => w.surahId === taken.at!.surahId && w.ayahNumber === taken.at!.ayah))
+        : -1;
       const engine = new LiveRecitationEngine(expectedRef.current, allowStartAnywhere, {
         verseStarts,
         startAtSample: taken?.startAtSample,
-        startWord: taken?.at
-          ? Math.max(0, map.findIndex((w) => w.surahId === taken.at!.surahId && w.ayahNumber === taken.at!.ayah))
-          : undefined,
+        startWord: startWordRef.current >= 0 ? startWordRef.current : undefined,
         source: rec,
         transcribe,
         onUpdate: (u) => {

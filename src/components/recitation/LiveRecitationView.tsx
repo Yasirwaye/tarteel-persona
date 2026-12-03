@@ -312,6 +312,7 @@ function AyahInline({
             <WordSpan
               originalText={originalWord}
               status={status}
+              revealed={!!liveWord?.revealed}
               spokenText={liveWord?.spoken ?? null}
               expectedNormalized={liveWord?.expected ?? ""}
               hideArabic={hideArabic}
@@ -336,11 +337,14 @@ interface WordSpanProps {
   expectedNormalized: string;
   hideArabic: boolean;
   isRecording: boolean;
+  /** Recited past, verdict still coming: plain text even when hidden */
+  revealed: boolean;
 }
 
 function WordSpan({
   originalText,
   status,
+  revealed,
   spokenText,
   expectedNormalized,
   hideArabic,
@@ -387,6 +391,9 @@ function WordSpan({
   }
 
   // ===== HIDE MODE =====
+  if (isPending && revealed) {
+    return <span className="text-surface-100">{originalText}</span>;
+  }
   if (isPending) {
     return (
       <span

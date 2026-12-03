@@ -159,7 +159,9 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
     [setNavPosition, setChromeHidden, setSelectedAyah]
   );
   const [showTranslation, setShowTranslation] = useState(true);
-  const [hideArabic, setHideArabic] = useState(false);
+  // Opened mid-test (the reciter moved here from another surah): hidden from
+  // the first frame, or the whole page would flash before the test resumes
+  const [hideArabic, setHideArabic] = useState(() => useMushafNavStore.getState().autoRecite === "test");
   const [retryRange, setRetryRange] = useState<{
     fromAyah: number;
     toAyah: number;
@@ -254,6 +256,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   // In another surah: hand the running recitation over and open it there (the
   // mic keeps going); in this one, turn to the verse if nothing is marked yet.
   const relocating = useRef(false);
+  const lastFoundRef = useRef<{ surahId: number; ayah: number } | null>(null);
   useEffect(() => {
     if (stage !== "live" || !isRecording || relocating.current) return;
     // Both the fast lane's text and Whisper's: a phone's recognizer may hear
@@ -281,7 +284,15 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
       }
       // Already reciting here: a verse from another surah said by mistake (a
       // similar verse slipped in) is not a move. Only a longer stretch there is.
-      if (words.some((w) => w.status === "correct") && found.span < 12) return;
+      // "Here" means a real stretch recited, not a few words that matched by
+      // chance when the reciter started in the surah that happened to be open.
+      if (words.filter((w) => w.status === "correct").length >= 10 && found.span < 12) return;
+      // Found twice in a row (two separate hearings) before leaving the surah:
+      // a misheard word can turn one verse's words into another's (و dropped
+      // from وأولئك هم المفلحون reads as 7:157), but not the same way twice
+      const prev = lastFoundRef.current;
+      lastFoundRef.current = { surahId: found.surahId, ayah: found.ayah };
+      if (!prev || prev.surahId !== found.surahId || Math.abs(prev.ayah - found.ayah) > 2) return;
       relocating.current = true;
       const startAyah = found.fromSurahId === found.surahId ? found.fromAyah : found.ayah;
       // Load the surah, its mushaf page (data + font) and the route first, then
@@ -293,7 +304,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
       if (page) await Promise.all([fetchMadaniPage(page), loadPageFont(page)]).catch(() => {});
       if (useMushafNavStore.getState().autoRecite) return; // another switch already ran
       handOff({ surahId: found.surahId, ayah: startAyah });
-      nav.setAutoRecite(true);
+      nav.setAutoRecite(hideArabic ? "test" : "recite");
       nav.requestJump(found.surahId, startAyah);
       toast.info(`${surahsMetadataName(found.surahId)} ${found.surahId}:${startAyah}`, { duration: 1500 });
       router.push(target);
@@ -305,6 +316,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   }, [liveText, spokenSoFar, stage, isRecording]);
   useEffect(() => {
     relocating.current = false;
+    lastFoundRef.current = null;
   }, [surah.id]);
 
   // The Quran's own spelling of each expected word (for the mistakes list)
@@ -332,8 +344,11 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   useEffect(() => {
     if (ayahsLoading || !ayahs.length || !useMushafNavStore.getState().autoRecite) return;
     const t = setTimeout(() => {
-      if (!useMushafNavStore.getState().autoRecite) return;
+      const mode = useMushafNavStore.getState().autoRecite;
+      if (!mode) return;
       useMushafNavStore.getState().setAutoRecite(false);
+      // A test stays a test in the new surah (verses hidden)
+      setHideArabic(mode === "test");
       void handleStartReciting();
     }, 0);
     return () => clearTimeout(t);
