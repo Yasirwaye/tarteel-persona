@@ -16,6 +16,11 @@ import { cn } from "@/lib/utils";
 import { useMemorizationStore } from "@/stores/memorizationStore";
 
 // Approximate juz mapping for any given page
+/** First and last mushaf page of a juz (Madani: juz 1 is 1–21, then 20 pages each, juz 30 ends at 604) */
+function juzPages(juz: number): [number, number] {
+  return [juz === 1 ? 1 : 20 * (juz - 1) + 2, juz === 30 ? 604 : 20 * juz + 1];
+}
+
 function getJuzForPage(pageNumber: number): number {
   if (pageNumber <= 21) return 1;
   if (pageNumber <= 41) return 2;
@@ -185,16 +190,27 @@ export default function AddMemorizationPage() {
                 {n} page{n !== 1 ? "s" : ""}
               </button>
             ))}
-            <button
-              onClick={() => {
-                const juz = getJuzForPage(fromPage);
-                const juzEnd = Math.min(604, fromPage + 19);
-                setToPage(juzEnd);
-              }}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-800/60 text-surface-400 hover:text-surface-200 transition-all"
-            >
-              Full juz
-            </button>
+            {(() => {
+              // The whole juz the starting page is in
+              const [juzStart, juzEnd] = juzPages(getJuzForPage(fromPage));
+              const selected = fromPage === juzStart && toPage === juzEnd;
+              return (
+                <button
+                  onClick={() => {
+                    setFromPage(juzStart);
+                    setToPage(juzEnd);
+                  }}
+                  className={cn(
+                    "px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
+                    selected
+                      ? "bg-primary-700/40 text-primary-200"
+                      : "bg-surface-800/60 text-surface-400 hover:text-surface-200"
+                  )}
+                >
+                  Full juz
+                </button>
+              );
+            })()}
           </div>
         </div>
 
