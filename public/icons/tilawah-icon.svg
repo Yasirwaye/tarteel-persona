@@ -1,0 +1,24 @@
+<!-- Tilawah app icon: an open mushaf under the eight-pointed star (۞).
+     1024 canvas; the artwork stays inside the centre 62% (Android adaptive-icon safe zone). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16c08b"/>
+      <stop offset="1" stop-color="#046349"/>
+    </linearGradient>
+  </defs>
+  <rect id="bgrect" width="1024" height="1024" fill="url(#bg)"/>
+  <g id="art">
+    <g transform="translate(512 340)">
+      <g fill="#fbe3a6">
+        <rect x="-112" y="-112" width="224" height="224"/>
+        <rect x="-112" y="-112" width="224" height="224" transform="rotate(45)"/>
+      </g>
+      <circle r="38" fill="#0a8460"/>
+    </g>
+    <g fill="#ffffff">
+      <path d="M504 596 C 440 548 350 528 236 538 L 236 738 C 350 728 440 748 504 796 Z"/>
+      <path d="M520 596 C 584 548 674 528 788 538 L 788 738 C 674 728 584 748 520 796 Z"/>
+    </g>
+  </g>
+</svg>
