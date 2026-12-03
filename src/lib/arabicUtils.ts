@@ -527,6 +527,7 @@ export function alignTokens(
   // "…قدير ⟨الذي خلق الموت…⟩ الذي خلق سبع…" can place الذي خلق at either verse
   // for the same score; one unbroken run (the whole verse skipped) is the reading.
   const CONTINUITY = 0.005;
+  const MERGE_MAX_DISTANCE = 0.2;
   const lookback = Math.max(0, Math.min(m, options.lookback ?? 0));
 
   const NEG = -1e9;
@@ -577,18 +578,20 @@ export function alignTokens(
       const left = dp[at(i, j - 1)] + GAP_SPOKEN;
       if (left > best) { best = left; bestOp = 3; }
 
-      // Two spoken words form one expected word (يا قوم → ياقوم)
+      // Two spoken words form one expected word (يا قوم → ياقوم). Only a split
+      // that differs by the space only: a looser one let a long
+      // word swallow a short word said wrongly next to it (او read as دار)
       if (j >= 2) {
         const d = matchDistance(expected[i - 1], normalizeRecitationWord(spoken[j - 2] + spoken[j - 1]));
-        if (d !== null) {
+        if (d !== null && d <= MERGE_MAX_DISTANCE) {
           const v = dp[at(i - 1, j - 2)] + MATCH - d - 0.25;
           if (v > best) { best = v; bestOp = 4; }
         }
       }
-      // One spoken word covers two expected words
+      // One spoken word covers two expected words (same rule: nearly exact)
       if (i >= 2) {
         const d = matchDistance(normalizeRecitationWord(expected[i - 2] + expected[i - 1]), spoken[j - 1]);
-        if (d !== null) {
+        if (d !== null && d <= MERGE_MAX_DISTANCE) {
           const v = dp[at(i - 2, j - 1)] + 2 * MATCH - d - 0.5;
           if (v > best) { best = v; bestOp = 5; }
         }
