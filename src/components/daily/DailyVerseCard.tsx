@@ -1,8 +1,9 @@
-// src/app/(app)/daily/page.tsx
+// src/components/daily/DailyVerseCard.tsx
+// Verse of the Day with its reflection journal, shown on the home page
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import Link from "next/link";
 import {
   Sun,
@@ -14,7 +15,6 @@ import {
   ChevronRight,
   Volume2,
   Save,
-  ChevronLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ import { useSurah } from "@/hooks/useQuran";
 import { useReflectionsStore } from "@/stores/reflectionsStore";
 import type { DailyReflection } from "@/stores/reflectionsStore"; // ✅ moved to top
 import { useAudioStore } from "@/stores/audioStore";
-import { getTodaysVerse, getDateKey, DAILY_VERSES } from "@/lib/dailyVerse";
+import { getTodaysVerse, getDateKey } from "@/lib/dailyVerse";
 import { surahsMetadata } from "@/data/quran/metadata/surahs";
 
 // ✅ Clean, direct type reference
@@ -34,7 +34,7 @@ const MOODS: { id: DailyReflection["mood"]; emoji: string; label: string }[] = [
   { id: "peaceful", emoji: "☮️", label: "Peaceful" },
 ];
 
-export default function DailyPage() {
+export default function DailyVerseCard() {
   const todaysVerse = getTodaysVerse();
   const todayKey = getDateKey();
 
@@ -92,18 +92,18 @@ export default function DailyPage() {
   });
 
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 pb-32">
+    <section id="daily" className="scroll-mt-4">
       {/* Header */}
-      <div className="mb-8">
+      <div className="mb-4">
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center shadow-glow-gold">
-            <Sun className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 flex items-center justify-center shadow-glow-gold">
+            <Sun className="w-5 h-5 text-white" />
           </div>
           <div className="flex-1">
-            <h1 className="text-2xl font-bold text-surface-50">
+            <h2 className="text-lg font-bold text-surface-50">
               Verse of the Day
-            </h1>
-            <p className="text-surface-400 text-sm">{todayLabel}</p>
+            </h2>
+            <p className="text-surface-400 text-xs">{todayLabel}</p>
           </div>
           {streak > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-900/30 border border-orange-700/30">
@@ -127,7 +127,7 @@ export default function DailyPage() {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="rounded-3xl bg-gradient-to-br from-gold-950/30 via-surface-900/60 to-surface-900 border border-gold-800/20 p-8 mb-6 shadow-2xl"
+        className="rounded-3xl bg-gradient-to-br from-gold-950/30 via-surface-900/60 to-surface-900 border border-gold-800/20 p-5 md:p-8 mb-4 shadow-2xl"
       >
         {isLoading || !ayahData ? (
           <div className="flex items-center justify-center py-12">
@@ -156,7 +156,7 @@ export default function DailyPage() {
 
             {/* Arabic */}
             <div
-              className="font-arabic text-4xl text-right text-surface-50 leading-[3.5] mb-6"
+              className="font-arabic text-3xl md:text-4xl text-right text-surface-50 leading-[3] md:leading-[3.5] mb-6"
               dir="rtl"
             >
               {ayahData.textUthmani}
@@ -187,7 +187,7 @@ export default function DailyPage() {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="glass rounded-2xl p-6 mb-6"
+        className="glass rounded-2xl p-5 md:p-6 mb-4"
       >
         <div className="flex items-center gap-2 mb-4">
           <Heart className="w-4 h-4 text-primary-400" />
@@ -273,7 +273,7 @@ export default function DailyPage() {
             </Link>
           </div>
           <div className="space-y-3">
-            {allReflections.slice(0, 5).map((r) => {
+            {allReflections.slice(0, 3).map((r) => {
               const surah = surahsMetadata.find((s) => s.id === r.surahId);
               const date = new Date(r.dateKey);
               return (
@@ -313,6 +313,6 @@ export default function DailyPage() {
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -26,6 +26,7 @@ import { useMemorizationStore } from "@/stores/memorizationStore";
 import { useReflectionsStore } from "@/stores/reflectionsStore";
 import { useActivityStore } from "@/stores/activityStore";
 import { useHydrated } from "@/hooks/useHydrated";
+import DailyVerseCard from "@/components/daily/DailyVerseCard";
 
 const container = {
   hidden: { opacity: 0 },
@@ -218,6 +219,13 @@ export default function HomePage() {
               </div>
             </div>
           </Link>
+        </motion.div>
+      )}
+
+      {/* ── Verse of the day (and its reflection journal) ──────────── */}
+      {hydrated && (
+        <motion.div variants={item}>
+          <DailyVerseCard />
         </motion.div>
       )}
 

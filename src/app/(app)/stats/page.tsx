@@ -233,7 +233,7 @@ export default function StatsPage() {
           icon={<Heart className="w-5 h-5" />}
           title="Reflections"
           color="gold"
-          href="/daily"
+          href="/#daily"
           stats={[
             { label: "Total", value: useReflectionsStore.getState().getAllReflections().length },
             { label: "Streak", value: reflectionsStreak },

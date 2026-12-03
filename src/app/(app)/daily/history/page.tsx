@@ -24,11 +24,11 @@ export default function ReflectionsHistoryPage() {
     <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 pb-32">
       <div className="flex items-center gap-2 text-xs text-surface-500 mb-6">
         <Link
-          href="/daily"
+          href="/#daily"
           className="hover:text-surface-300 transition-colors flex items-center gap-1"
         >
           <ChevronLeft className="w-3 h-3" />
-          Daily
+          Verse of the Day
         </Link>
         <ChevronRight className="w-3 h-3" />
         <span className="text-surface-300">History</span>
