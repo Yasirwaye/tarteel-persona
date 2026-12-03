@@ -29,6 +29,8 @@ interface Props {
   onSwipePastStart?: (page: number) => boolean | void;
   // Mushaf mode: space kept free below the page for the floating controls
   mushafBottomInset?: number;
+  /** Full-screen page on phones; see MushafView's fullBleed */
+  mushafFullBleed?: { footer: number; pageNumber: boolean; pageHeader: boolean };
   // Mushaf mode: tap on the page; press-and-hold on an ayah; the ayah whose menu is open
   onMushafTap?: () => void;
   onAyahLongPress?: (surahId: number, ayahNumber: number) => void;
@@ -50,6 +52,7 @@ export default function LiveRecitationView({
   onSwipePastEnd,
   onSwipePastStart,
   mushafBottomInset,
+  mushafFullBleed,
   onMushafTap,
   onAyahLongPress,
   selectedAyah,
@@ -240,6 +243,7 @@ export default function LiveRecitationView({
           onSwipePastEnd={onSwipePastEnd}
           onSwipePastStart={onSwipePastStart}
           bottomInset={mushafBottomInset}
+          fullBleed={mushafFullBleed}
           onTap={onMushafTap}
           onAyahLongPress={onAyahLongPress}
           selectedAyah={selectedAyah}

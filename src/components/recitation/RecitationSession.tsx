@@ -484,17 +484,21 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
     return true;
   };
 
+  // The mushaf fills the phone screen; tapping it hides the navbar and these
+  // controls (not while reciting: the stop button lives here)
+  const fullScreenPage = viewMode === "mushaf" && stage !== "results";
+  const controlsShown = !(chromeHidden && stage !== "live" && !reciteMenuOpen);
+
   return (
     <div
-      className={cn("max-w-4xl mx-auto px-4 md:px-6", isReader ? "pt-3" : "pt-6")}
-      // The mushaf page is the end of the scroll: only room for the floating
-      // controls (and the audio player) below it, none when they are hidden
-      style={{
-        paddingBottom:
-          viewMode === "mushaf" && stage !== "results"
-            ? `calc(var(--audio-player-h, 0px) + ${chromeHidden && stage !== "live" ? "0.75rem" : "6rem"})`
-            : "12rem",
-      }}
+      className={cn(
+        "max-w-4xl mx-auto",
+        // On phones the mushaf page fills the screen edge to edge
+        fullScreenPage ? "md:px-6 md:pt-6" : cn("px-4 md:px-6", isReader ? "pt-3" : "pt-6")
+      )}
+      // The mushaf page is the end of the scroll: it reaches the bottom of the
+      // screen (the floating controls sit on its own bottom strip)
+      style={{ paddingBottom: fullScreenPage ? "var(--audio-player-h, 0px)" : "12rem" }}
     >
       {!isReader && (
       <>
@@ -617,8 +621,18 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
         jumpTo={effectiveJump}
         onSwipePastEnd={(page) => openMushafPage(page, true)}
         onSwipePastStart={(page) => openMushafPage(page, false)}
-        // Room for the floating controls under the page (none when hidden)
-        mushafBottomInset={chromeHidden && stage !== "live" ? 12 : 96}
+        mushafFullBleed={
+          fullScreenPage
+            ? {
+                // The controls' row: 1rem above the bottom + the 64px mic + a little air
+                footer: 88,
+                pageNumber: !controlsShown,
+                pageHeader: chromeHidden,
+              }
+            : undefined
+        }
+        // Without the full-screen page (results): room for the floating controls
+        mushafBottomInset={fullScreenPage ? 0 : 96}
         onMushafTap={() => setChromeHidden(!chromeHidden)}
         onAyahLongPress={handleAyahLongPress}
         selectedAyah={selectedAyah}
@@ -692,7 +706,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
           "fixed left-0 right-0 px-4 pointer-events-none transition-all duration-200",
           reciteMenuOpen ? "z-[70]" : "z-40",
           // Hidden by a tap on the mushaf, except while reciting (the stop button lives here)
-          chromeHidden && stage !== "live" && !reciteMenuOpen && "opacity-0 translate-y-6 invisible"
+          !controlsShown && "opacity-0 translate-y-6 invisible"
         )}
         // Sit above the audio player when it is showing (it publishes its height)
         style={{ bottom: "calc(max(var(--audio-player-h, 0px), env(safe-area-inset-bottom)) + 1rem)" }}

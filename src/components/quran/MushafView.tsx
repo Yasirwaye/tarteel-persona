@@ -50,6 +50,17 @@ interface MushafViewProps {
   // Space kept free below the page (floating controls); the page fills the
   // rest of the screen height so it fits without scrolling
   bottomInset?: number;
+  // Full-screen page on phones (no card edges): strips in the page's colour at
+  // the top (surah · juz · hizb, while `pageHeader`) and bottom (the page
+  // number, or room for floating controls laid over it)
+  fullBleed?: {
+    /** Height of the bottom strip in px (safe area added) */
+    footer: number;
+    /** Show the page number in it (off while controls cover it) */
+    pageNumber: boolean;
+    /** Show the top strip (the app's navbar is hidden; it takes its place) */
+    pageHeader: boolean;
+  };
   // A tap on the page (not a swipe or press-and-hold), e.g. to show/hide the app's controls
   onTap?: () => void;
   // Press-and-hold on a word opens that ayah's menu
@@ -119,6 +130,7 @@ export default function MushafView({
   onSwipePastEnd,
   onSwipePastStart,
   bottomInset = 0,
+  fullBleed,
   onTap,
   onAyahLongPress,
   selectedAyah = null,
@@ -417,9 +429,24 @@ export default function MushafView({
     const wordIdx = page ? wordIndexOf(page) : null;
     return (
       <div
-        className={cn("relative h-full flex flex-col rounded-2xl overflow-hidden border shadow-2xl", bgClass, borderClass)}
+        className={cn(
+          "relative h-full flex flex-col overflow-hidden",
+          bgClass,
+          fullBleed ? "md:rounded-2xl md:border md:shadow-2xl" : "rounded-2xl border shadow-2xl",
+          borderClass
+        )}
         style={{ minHeight: fitHeight || undefined }}
       >
+        {fullBleed?.pageHeader && (
+          // In place of the hidden navbar (same height): the text does not move
+          <div className={cn("h-16 flex-shrink-0 flex items-end justify-between px-4 pb-1 text-sm", subtleTextClass)}>
+            <span>{surahsMetadata[(page?.surahsOnPage[0] ?? surahId) - 1]?.name}</span>
+            <span className="tabular-nums">
+              {page?.juzNumber ? `Juz ${page.juzNumber}` : ""}
+              {page?.hizbNumber ? `   ·   Hizb ${page.hizbNumber}` : ""}
+            </span>
+          </div>
+        )}
         <div className="flex-1 flex flex-col px-3 md:px-8 pt-4 pb-2 md:py-6">
           {!page || !wordIdx ? (
             <div className="flex-1 flex items-center justify-center py-20">
@@ -623,9 +650,20 @@ export default function MushafView({
           )}
         </div>
 
-        {/* Bottom page number */}
-        <div className="pb-2 flex items-center justify-center">
-          <p className={cn("text-xs font-mono", subtleTextClass)}>{pageNumber}</p>
+        {/* Bottom page number (full-screen: a strip the floating controls sit on) */}
+        <div
+          className={cn("flex-shrink-0 flex justify-center", fullBleed ? "items-start pt-2" : "pb-2 items-center")}
+          style={fullBleed ? { height: `calc(${fullBleed.footer}px + env(safe-area-inset-bottom))` } : undefined}
+        >
+          <p
+            className={cn(
+              "text-xs font-mono transition-opacity duration-200",
+              subtleTextClass,
+              fullBleed && !fullBleed.pageNumber && "opacity-0"
+            )}
+          >
+            {pageNumber}
+          </p>
         </div>
       </div>
     );
@@ -649,7 +687,7 @@ export default function MushafView({
         onPointerCancel={cancelLongPress}
         onClick={handleClick}
         onContextMenu={(e) => e.preventDefault()}
-        className="select-none overflow-hidden -mx-1"
+        className={cn("select-none overflow-hidden", fullBleed ? "md:-mx-1" : "-mx-1")}
         style={{ touchAction: "pan-y pinch-zoom", WebkitTouchCallout: "none" }}
       >
         <div
@@ -659,7 +697,11 @@ export default function MushafView({
           style={{ transform: `translateX(${TRACK_BASE}%)` }}
         >
           {panels.map((p) => (
-            <div key={`${p}-${mushafTheme}`} className="w-1/3 flex-shrink-0 px-1" aria-hidden={p !== currentPageNumber}>
+            <div
+              key={`${p}-${mushafTheme}`}
+              className={cn("w-1/3 flex-shrink-0", fullBleed ? "md:px-1" : "px-1")}
+              aria-hidden={p !== currentPageNumber}
+            >
               {p >= 1 && p <= 604 ? renderPage(p, p === currentPageNumber ? madaniPage : readyPage(p)) : null}
             </div>
           ))}
