@@ -32,6 +32,8 @@ export interface SettingsState {
   // Display
   theme: ThemeId;
   mushafTheme: "light" | "dark";
+  /** Mushaf page: lines filled edge to edge like print ("fill"), or words spread at a fixed size ("spaced") */
+  mushafLayout: "fill" | "spaced";
   arabicFont: ArabicFontId;
   arabicFontSize: FontSize;
   translationFontSize: FontSize;
@@ -62,6 +64,7 @@ export interface SettingsState {
   // Actions
   setTheme: (theme: ThemeId) => void;
   setMushafTheme: (theme: "light" | "dark") => void;
+  setMushafLayout: (layout: "fill" | "spaced") => void;
   setArabicFont: (font: ArabicFontId) => void;
   setArabicFontSize: (size: FontSize) => void;
   setTranslationFontSize: (size: FontSize) => void;
@@ -88,6 +91,7 @@ export interface SettingsState {
 const DEFAULTS = {
   theme: "dark" as ThemeId,
   mushafTheme: "dark" as "light" | "dark",
+  mushafLayout: "fill" as "fill" | "spaced",
   arabicFont: "uthmanic" as ArabicFontId,
   arabicFontSize: "xl" as FontSize,
   translationFontSize: "md" as FontSize,
@@ -117,6 +121,7 @@ export const useSettingsStore = create<SettingsState>()(
 
       setTheme: (theme) => set({ theme }),
       setMushafTheme: (mushafTheme) => set({ mushafTheme }),
+      setMushafLayout: (mushafLayout) => set({ mushafLayout }),
       setArabicFont: (arabicFont) => set({ arabicFont }),
       setArabicFontSize: (arabicFontSize) => set({ arabicFontSize }),
       setTranslationFontSize: (translationFontSize) => set({ translationFontSize }),
@@ -143,6 +148,7 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (state) => ({
         theme: state.theme,
         mushafTheme: state.mushafTheme,
+        mushafLayout: state.mushafLayout,
         arabicFont: state.arabicFont,
         arabicFontSize: state.arabicFontSize,
         translationFontSize: state.translationFontSize,

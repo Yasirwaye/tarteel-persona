@@ -173,6 +173,7 @@ export default function MushafView({
   });
   const goToPage = useCallback((index: number) => setPageIndex(index), []);
   const { currentSurahId, currentAyahNumber } = useAudioStore();
+  const mushafLayout = useSettingsStore((s) => s.mushafLayout);
   const mushafTheme = useSettingsStore((s) => s.mushafTheme);
 
   const currentPageNumber = pageNumbers[pageIndex];
@@ -408,6 +409,41 @@ export default function MushafView({
     };
   }, [bottomInset, pageNumbers.length]);
 
+  // "fill" layout: size each page's text so its longest line spans the page
+  // (the page fonts draw every full line at one width), capped so all 15 lines
+  // still fit the height. Measured on the pages in the carousel, again on resize.
+  useLayoutEffect(() => {
+    const root = viewportRef.current;
+    if (!root || mushafLayout !== "fill") return;
+    const fit = () => {
+      root.querySelectorAll<HTMLElement>(".mushaf-fill").forEach((box) => {
+        const lines = [...box.querySelectorAll<HTMLElement>("[data-line]")];
+        const wrapper = box.parentElement;
+        if (!lines.length || !wrapper || !box.clientWidth) return;
+        box.style.removeProperty("--mushaf-fill");
+        const base = parseFloat(getComputedStyle(lines[0]).fontSize);
+        const natural = Math.max(
+          ...lines.filter((l) => l.dataset.line === "full").map((l) => [...l.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0))
+        );
+        if (!natural || !isFinite(natural)) return;
+        let size = (base * box.clientWidth * 0.995) / natural;
+        box.style.setProperty("--mushaf-fill", `${size}px`);
+        // Too tall for the screen: shrink to fit (a little space comes back between words)
+        const over = box.scrollHeight / Math.max(1, wrapper.clientHeight);
+        if (over > 1) {
+          size /= over;
+          box.style.setProperty("--mushaf-fill", `${size}px`);
+        }
+      });
+    };
+    fit();
+    // Page fonts arrive after the first paint
+    void document.fonts?.ready.then(fit);
+    const ro = new ResizeObserver(fit);
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [mushafLayout, mushafTheme, currentPageNumber, madaniPage, fitHeight, fullBleed?.pageHeader]);
+
   if (pageNumbers.length === 0) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -456,7 +492,12 @@ export default function MushafView({
             <div className="mushaf-scale-wrapper flex-1">
               <div
                 dir="rtl"
-                className={cn("flex flex-col justify-between mushaf-scale-container", textClass)}
+                data-page={pageNumber}
+                className={cn(
+                  "flex flex-col justify-between mushaf-scale-container",
+                  mushafLayout === "fill" && "mushaf-fill",
+                  textClass
+                )}
                 style={{
                   fontFamily: getPageFontFamily(pageNumber),
                 }}
@@ -518,6 +559,7 @@ export default function MushafView({
                       {bismillah}
                       <div
                         key={line.lineNumber}
+                        data-line={isCenteredLine ? "short" : "full"}
                         className={cn(
                           "flex items-baseline w-full",
                           isCenteredLine ? "justify-center" : "justify-between"

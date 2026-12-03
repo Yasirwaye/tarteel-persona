@@ -27,6 +27,7 @@ import { PAGE_STARTS } from "@/data/quran/metadata/pages";
 import type { MushafPageInfo } from "@/components/quran/MushafView";
 import { useMushafNavStore } from "@/stores/mushafNavStore";
 import { useReaderStore } from "@/stores/readerStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useSurah } from "@/hooks/useQuran";
 import { useKeepAwake } from "@/hooks/useKeepAwake";
 import { useLiveRecitation } from "@/hooks/useLiveRecitation";
@@ -65,8 +66,10 @@ interface Props {
 type Stage = "ready" | "live" | "results";
 type ViewMode = "translation" | "continuous" | "mushaf";
 
-const VIEW_MODES: { id: ViewMode; label: string; icon: typeof BookOpen }[] = [
-  { id: "mushaf", label: "Mushaf", icon: Layout },
+const VIEW_MODES: { id: ViewMode; label: string; icon: typeof BookOpen; mushafLayout?: "fill" | "spaced" }[] = [
+  // Lines filled edge to edge, as printed (the default)
+  { id: "mushaf", label: "Mushaf", icon: Layout, mushafLayout: "fill" },
+  { id: "mushaf", label: "Mushaf (spaced)", icon: Layout, mushafLayout: "spaced" },
   { id: "continuous", label: "Arabic", icon: AlignRight },
   { id: "translation", label: "Translation", icon: AlignLeft },
 ];
@@ -96,6 +99,8 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   const [viewMode, setViewMode] = useState<ViewMode>("mushaf");
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
   const [reciteMenuOpen, setReciteMenuOpen] = useState(false);
+  const mushafLayout = useSettingsStore((s) => s.mushafLayout);
+  const setMushafLayout = useSettingsStore((s) => s.setMushafLayout);
   // What the mic button does: the option last chosen from its menu (kept between visits)
   const [reciteMode, setReciteModeState] = useState<ReciteMode>(() => {
     try {
@@ -763,12 +768,13 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
                     >
                       {VIEW_MODES.map((m) => {
                         const Icon = m.icon;
-                        const isActive = viewMode === m.id;
+                        const isActive = viewMode === m.id && (!m.mushafLayout || m.mushafLayout === mushafLayout);
                         return (
                           <button
-                            key={m.id}
+                            key={m.label}
                             onClick={() => {
                               setViewMode(m.id);
+                              if (m.mushafLayout) setMushafLayout(m.mushafLayout);
                               setLayoutMenuOpen(false);
                             }}
                             className={cn(

@@ -212,3 +212,13 @@
     line-height: 1.85 !important;
   }
 }
+
+/* "fill" mushaf: the text size is measured per page so each full line spans
+   the width, as in the printed mushaf (set by MushafView as --mushaf-fill) */
+.mushaf-scale-container.mushaf-fill {
+  width: 100%;
+}
+.mushaf-scale-container.mushaf-fill > div {
+  font-size: var(--mushaf-fill, 1.05rem) !important;
+  line-height: 1.8 !important;
+}
