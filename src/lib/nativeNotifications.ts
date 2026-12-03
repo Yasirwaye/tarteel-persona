@@ -228,7 +228,7 @@ export async function scheduleAllPrayerNotifications(): Promise<void> {
  * Returns the unsubscribe function for the action listener.
  */
 export async function initNativeNotifications(
-  onOpenedFromNotification: (extra: Record<string, unknown>) => void
+  onOpenedFromNotification: (extra: Record<string, unknown>, firedAt: Date | null) => void
 ): Promise<() => void> {
   if (!isNative()) return () => {};
 
@@ -263,8 +263,11 @@ export async function initNativeNotifications(
     "localNotificationActionPerformed",
     (event) => {
       const extra = event.notification.extra ?? {};
+      // When it was due (a notification opened later must not start the adhan)
+      const due = event.notification.schedule?.at;
+      const firedAt = due ? new Date(due) : null;
       log("[NativeNotif] Notification tapped:", extra);
-      onOpenedFromNotification(extra);
+      onOpenedFromNotification(extra, firedAt && !isNaN(firedAt.getTime()) ? firedAt : null);
     }
   );
 

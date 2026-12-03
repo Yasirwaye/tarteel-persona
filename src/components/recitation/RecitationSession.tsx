@@ -28,6 +28,7 @@ import type { MushafPageInfo } from "@/components/quran/MushafView";
 import { useMushafNavStore } from "@/stores/mushafNavStore";
 import { useReaderStore } from "@/stores/readerStore";
 import { useSurah } from "@/hooks/useQuran";
+import { useKeepAwake } from "@/hooks/useKeepAwake";
 import { useLiveRecitation } from "@/hooks/useLiveRecitation";
 import { useReadingSession } from "@/hooks/useReadingSession";
 import { useSessionStore, sessionId, type SessionMistake } from "@/stores/sessionStore";
@@ -140,6 +141,8 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   const stoppedRef = useRef<boolean>(false);
 
   const { ayahs, isLoading: ayahsLoading } = useSurah(surah.id);
+  // Reading or reciting: the screen stays on without touching it
+  useKeepAwake(true);
   const { addAttempt } = useRecitationStore();
   const { playSurah, playRange } = useAudioStore();
 

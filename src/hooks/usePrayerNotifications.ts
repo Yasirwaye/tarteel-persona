@@ -40,17 +40,30 @@ function unlockAdhanOnFirstTap() {
   if (typeof window === "undefined") return;
   const unlock = () => {
     const el = adhanPlayer();
+    // Start and stop in the same tick, muted: the tap unlocks the element and
+    // not one sample is heard (waiting for play() to resolve let iPhones play a
+    // moment of the adhan whenever the app was opened)
     el.muted = true;
-    el.play()
-      .then(() => {
-        el.pause();
-        el.currentTime = 0;
-      })
-      .catch(() => {})
-      .finally(() => (el.muted = false));
+    el.play().catch(() => {}).finally(() => {
+      el.pause();
+      el.currentTime = 0;
+      el.muted = false;
+    });
+    el.pause();
   };
   window.addEventListener("pointerdown", unlock, { once: true, capture: true });
 }
+/**
+ * The adhan sounds at its time, never later: a phone suspends a page's timers
+ * while the app is in the background and runs the overdue ones the moment it
+ * is opened again — long after the prayer time.
+ */
+const ADHAN_LATE_LIMIT_MS = 2 * 60 * 1000;
+function isStillAdhanTime(at: Date): boolean {
+  const late = Date.now() - at.getTime();
+  return late >= -5000 && late <= ADHAN_LATE_LIMIT_MS;
+}
+
 function playWebAdhan(): Promise<void> {
   const el = adhanPlayer();
   el.currentTime = 0;
@@ -74,9 +87,10 @@ export function usePrayerNotifications() {
 
       (async () => {
         // 1. Set up channels + tap handler
-        cleanup = await initNativeNotifications((extra) => {
-          // User tapped a prayer notification → if "full" mode, autoplay full adhan
-          if (extra.openFullAdhan && typeof window !== "undefined") {
+        cleanup = await initNativeNotifications((extra, firedAt) => {
+          // User tapped a prayer notification → if "full" mode, play the full
+          // adhan — only right at prayer time, not when an old one is opened
+          if (extra.openFullAdhan && typeof window !== "undefined" && firedAt && isStillAdhanTime(firedAt)) {
             const audio = new Audio(ADHAN_AUDIO_PATH);
             audio.play().catch((e) =>
               warn("[Adhan] full playback failed:", e)
@@ -135,6 +149,8 @@ export function usePrayerNotifications() {
         const msUntil = prayerTime.getTime() - now.getTime();
 
         const timeoutId = setTimeout(() => {
+          // Ran late (the app was in the background at prayer time): no adhan now
+          if (!isStillAdhanTime(prayerTime)) return;
           // Try native browser notification (may not be available on iOS Safari, HTTP, etc.)
           try {
             if (
@@ -397,6 +413,7 @@ export async function scheduleAdhanTest(at: Date): Promise<boolean> {
   await requestNotificationPermission();
   webTestTimer = setTimeout(() => {
     webTestTimer = null;
+    if (!isStillAdhanTime(at)) return; // the page slept through it
     try {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         const notif = new Notification("Adhan test", {
