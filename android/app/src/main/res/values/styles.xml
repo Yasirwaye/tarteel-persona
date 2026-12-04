@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Shows behind the status and navigation bars (the web view is inset
+             below them): the app's navy, not white -->
+        <item name="android:windowBackground">@color/app_background</item>
     </style>
 
 

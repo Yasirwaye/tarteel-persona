@@ -4,12 +4,14 @@ const config: CapacitorConfig = {
   appId: 'com.tilawah.app',
   appName: 'Tilawah',
   webDir: 'out',
+  // Behind the web view, and in the status/navigation bar areas it is inset from
+  backgroundColor: '#020617',
 
   android: {
     allowMixedContent: false,
     captureInput: true,
-    // WebView debugging: Capacitor's default (on in debug builds, off in release),
-    // so a Play Store install cannot be inspected over USB
+    // No WebView debugging in store builds (CAP_WEBVIEW_DEBUG=1 for test builds)
+    webContentsDebuggingEnabled: process.env.CAP_WEBVIEW_DEBUG === '1',
   },
 
   ios: {
@@ -27,7 +29,11 @@ const config: CapacitorConfig = {
       smallIcon: 'ic_stat_prayer',
       iconColor: '#10b981',
     },
-    // Light clock/battery on the app's navy (DARK = for dark backgrounds)
+    // Light clock/battery icons on the app's navy (DARK = for dark backgrounds);
+    // Capacitor 8.6+ handles the bars with SystemBars, older code with StatusBar
+    SystemBars: {
+      style: 'DARK',
+    },
     StatusBar: {
       style: 'DARK',
       backgroundColor: '#020617',

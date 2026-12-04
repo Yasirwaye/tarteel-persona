@@ -27,3 +27,9 @@ recitation-*.m4a
 
 # Static export for the apps (built by npm run build:native)
 /out
+
+# Release signing (kept outside the repo; never commit)
+keystore.properties
+*.jks
+*.keystore
+*.aab
