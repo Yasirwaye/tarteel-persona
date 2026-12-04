@@ -1,7 +1,8 @@
 // src/app/(app)/layout.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isNative } from "@/lib/platform";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import AudioPlayer from "@/components/audio/AudioPlayer";
@@ -22,6 +23,18 @@ export default function AppLayout({
   useGlobalShortcuts();
   // Prayer-time notifications + adhan: scheduled from every page, not just Home
   usePrayerNotifications();
+
+  // Phone apps: light clock/battery on the app's navy (the config's style is
+  // not applied at launch on Android, which left dark icons on navy)
+  useEffect(() => {
+    if (!isNative()) return;
+    void import("@capacitor/status-bar")
+      .then(async ({ StatusBar, Style }) => {
+        await StatusBar.setStyle({ style: Style.Dark });
+        await StatusBar.setBackgroundColor({ color: "#020617" }).catch(() => {}); // Android only
+      })
+      .catch(() => {});
+  }, []);
 
   // Detects screen size to toggle the right state
   const handleMenuToggle = () => {

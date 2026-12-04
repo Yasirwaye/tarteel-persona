@@ -14,6 +14,9 @@ const config: CapacitorConfig = {
   ios: {
     contentInset: 'always',
     scrollEnabled: true,
+    // Shows behind the status bar (contentInset keeps the page below it): the
+    // app's navy, not white
+    backgroundColor: '#020617',
   },
 
   plugins: {
@@ -22,6 +25,12 @@ const config: CapacitorConfig = {
       // the adhan sound is set per notification channel in nativeNotifications.ts
       smallIcon: 'ic_stat_prayer',
       iconColor: '#10b981',
+    },
+    // Light clock/battery on the app's navy (DARK = for dark backgrounds)
+    StatusBar: {
+      style: 'DARK',
+      backgroundColor: '#020617',
+      overlaysWebView: false,
     },
     SplashScreen: {
       launchShowDuration: 1500,
