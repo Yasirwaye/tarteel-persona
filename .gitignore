@@ -24,3 +24,6 @@ node_modules/
 recitation-*.wav
 recitation-*.webm
 recitation-*.m4a
+
+# Static export for the apps (built by npm run build:native)
+/out
