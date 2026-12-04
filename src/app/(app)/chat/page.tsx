@@ -2,6 +2,7 @@
 "use client";
 
 import { apiUrl } from "@/lib/apiBase";
+import { isNative } from "@/lib/platform";
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -39,6 +40,9 @@ const ERROR_INDICATORS = [
 ];
 
 export default function ChatPage() {
+  // Known only on the device (the page is prerendered): set after mounting
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => setInApp(isNative()), []);
   const {
     conversations,
     activeConversationId,
@@ -283,6 +287,17 @@ export default function ChatPage() {
     lastMessage?.role === "assistant" &&
     !isStreaming &&
     (isErrorMessage(lastMessage.content) || !lastMessage.content.trim());
+
+  // The store apps leave AI chat out for now: it is on the website
+  if (inApp) {
+    return (
+      <div className="max-w-md mx-auto px-6 py-24 text-center">
+        <Sparkles className="w-8 h-8 text-primary-400 mx-auto mb-4" />
+        <h2 className="text-lg font-semibold text-surface-50 mb-2">AI chat is on the website</h2>
+        <p className="text-sm text-surface-400">It is not part of the app yet. Everything else works here as usual.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-[calc(100vh-4rem)] max-w-7xl mx-auto">

@@ -100,7 +100,25 @@ const nextConfig: NextConfig = {
             { protocol: "https" as const, hostname: "api.quran.com" },
           ],
         },
+        // Website security headers (the apps load the static export instead)
+        async headers() {
+          return [
+            {
+              source: "/:path*",
+              headers: [
+                { key: "X-Content-Type-Options", value: "nosniff" },
+                { key: "X-Frame-Options", value: "DENY" },
+                { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+                // Microphone for reciting; nothing else
+                { key: "Permissions-Policy", value: "microphone=(self), camera=(), geolocation=(), payment=(), usb=()" },
+                { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+              ],
+            },
+          ];
+        },
       }),
+  // No "X-Powered-By: Next.js" banner
+  poweredByHeader: false,
 };
 
 export default withPWA(nextConfig as Parameters<typeof withPWA>[0]) as NextConfig;

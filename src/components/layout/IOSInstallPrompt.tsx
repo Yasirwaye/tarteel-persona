@@ -43,7 +43,7 @@ export default function IOSInstallPrompt() {
             <PlusSquare className="text-white" size={24} />
           </div>
           <div className="flex-1">
-            <h3 className="text-sm font-bold text-white mb-1">Install Tarteel Personal</h3>
+            <h3 className="text-sm font-bold text-white mb-1">Install Tilawah</h3>
             <p className="text-xs text-surface-400 leading-relaxed">
               To enable <b>Prayer Notifications</b> and Adhan on your iPhone:
             </p>

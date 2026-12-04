@@ -1,6 +1,12 @@
 import { warn } from "@/lib/logger";
 // src/app/api/chat/route.ts
-import { withCors, corsPreflight } from "@/lib/cors";
+import { corsHeaders, guard, jsonResponse, preflight } from "@/lib/apiGuard";
+
+// A chat is the reader's own questions and the answers: bounded so the route
+// cannot be used as a free general-purpose model
+const MAX_MESSAGES = 30;
+const MAX_MESSAGE_CHARS = 4000;
+const MAX_TOTAL_CHARS = 24000;
 
 // NVIDIA retires hosted models (meta/llama-3.3-70b-instruct went on 2026-08-26):
 // set NVIDIA_MODEL in .env.local to switch without a code change.
@@ -27,43 +33,50 @@ FORMAT:
 You are a learning companion, not a Mufti.`;
 
 export async function POST(req: Request) {
+  const origin = req.headers.get("origin");
+  // Only the app and its site; 15 a minute and 150 a day per caller
+  const refused = guard(req, "chat", [[15, 60_000], [150, 86_400_000]]);
+  if (refused) return refused;
   try {
     if (!process.env.NVIDIA_API_KEY) {
-      return new Response(
-        JSON.stringify({ error: "NVIDIA_API_KEY is not set in .env.local" }),
-        { status: 500, headers: withCors({ "Content-Type": "application/json" }) }
-      );
+      console.error("Chat API: NVIDIA_API_KEY is not set");
+      return jsonResponse({ error: "Chat is unavailable right now" }, 503, origin);
     }
 
-    const body = await req.json();
-    const { messages, context } = body;
+    const body = await req.json().catch(() => null);
+    const { messages, context } = body ?? {};
 
-    if (!messages || !Array.isArray(messages) || messages.length === 0) {
-      return new Response(
-        JSON.stringify({ error: "Invalid messages format" }),
-        { status: 400, headers: withCors({ "Content-Type": "application/json" }) }
-      );
+    // Only the reader's own turns and the answers: a client-sent "system"
+    // message could replace the instructions above
+    const clean = Array.isArray(messages)
+      ? messages
+          .filter(
+            (m: unknown): m is { role: "user" | "assistant"; content: string } =>
+              !!m &&
+              typeof m === "object" &&
+              ((m as { role?: unknown }).role === "user" || (m as { role?: unknown }).role === "assistant") &&
+              typeof (m as { content?: unknown }).content === "string"
+          )
+          .slice(-MAX_MESSAGES)
+          .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }))
+      : [];
+    const totalChars = clean.reduce((n, m) => n + m.content.length, 0);
+    if (clean.length === 0 || clean[clean.length - 1].role !== "user" || totalChars > MAX_TOTAL_CHARS) {
+      return jsonResponse({ error: "Invalid messages" }, 400, origin);
     }
 
-    // Build context-aware system prompt
+    // Context-aware system prompt (only plain, short values from the client)
     let systemPrompt = SYSTEM_PROMPT;
-    if (context?.surahId) {
-      systemPrompt += `\n\nCURRENT CONTEXT: User is reading Surah ${
-        context.surahName ?? context.surahId
-      }`;
-      if (context.ayahNumber) {
-        systemPrompt += `, Verse ${context.ayahNumber}`;
-      }
+    const surahId = Number(context?.surahId);
+    if (Number.isInteger(surahId) && surahId >= 1 && surahId <= 114) {
+      const name = typeof context?.surahName === "string" ? context.surahName.replace(/[^\p{L}\p{N} '\-]/gu, "").slice(0, 40) : "";
+      systemPrompt += `\n\nCURRENT CONTEXT: User is reading Surah ${name || surahId}`;
+      const ayah = Number(context?.ayahNumber);
+      if (Number.isInteger(ayah) && ayah >= 1 && ayah <= 286) systemPrompt += `, Verse ${ayah}`;
     }
 
     // Build messages array for NVIDIA
-    const apiMessages = [
-      { role: "system", content: systemPrompt },
-      ...messages.map((m: { role: string; content: string }) => ({
-        role: m.role,
-        content: m.content,
-      })),
-    ];
+    const apiMessages = [{ role: "system", content: systemPrompt }, ...clean];
 
     // Call NVIDIA NIM directly
     const nvidiaResponse = await fetch(
@@ -90,24 +103,14 @@ export async function POST(req: Request) {
     );
 
     if (!nvidiaResponse.ok) {
-      const errorText = await nvidiaResponse.text();
-      console.error("NVIDIA API error:", nvidiaResponse.status, errorText);
-      return new Response(
-        JSON.stringify({
-          error: `NVIDIA API error (${nvidiaResponse.status}): ${errorText.slice(
-            0,
-            300
-          )}`,
-        }),
-        { status: nvidiaResponse.status, headers: withCors({ "Content-Type": "application/json" }) }
-      );
+      // Details stay in the server log, not in the reply
+      console.error("NVIDIA API error:", nvidiaResponse.status, (await nvidiaResponse.text()).slice(0, 500));
+      const busy = nvidiaResponse.status === 429;
+      return jsonResponse({ error: busy ? "The assistant is busy, try again shortly" : "The assistant could not answer" }, busy ? 429 : 502, origin);
     }
 
     if (!nvidiaResponse.body) {
-      return new Response(
-        JSON.stringify({ error: "No response body from NVIDIA" }),
-        { status: 500, headers: withCors({ "Content-Type": "application/json" }) }
-      );
+      return jsonResponse({ error: "The assistant could not answer" }, 502, origin);
     }
 
     // Transform NVIDIA's SSE stream into plain text chunks
@@ -146,7 +149,7 @@ export async function POST(req: Request) {
                 if (content) {
                   controller.enqueue(encoder.encode(content));
                 }
-              } catch (e) {
+              } catch {
                 // Skip malformed JSON chunks
                 warn("Skipped SSE chunk:", data.slice(0, 100));
               }
@@ -161,39 +164,19 @@ export async function POST(req: Request) {
     });
 
     return new Response(stream, {
-      headers: withCors({
+      headers: {
+        ...corsHeaders(origin),
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         "X-Content-Type-Options": "nosniff",
-      }),
+      },
     });
   } catch (error) {
     console.error("Chat API error:", error);
-    return new Response(
-      JSON.stringify({
-        error:
-          error instanceof Error ? error.message : "Failed to process chat",
-      }),
-      { status: 500, headers: withCors({ "Content-Type": "application/json" }) }
-    );
+    return jsonResponse({ error: "Failed to process chat" }, 500, origin);
   }
 }
 
-export async function GET() {
-  return new Response(
-    JSON.stringify({
-      status: "ok",
-      message: "Chat API is running",
-      apiKeySet: !!process.env.NVIDIA_API_KEY,
-      keyPreview: process.env.NVIDIA_API_KEY
-        ? `${process.env.NVIDIA_API_KEY.slice(0, 8)}...`
-        : "NOT SET",
-      model: NVIDIA_MODEL,
-    }),
-    { status: 200, headers: withCors({ "Content-Type": "application/json" }) }
-  );
-}
-
-export async function OPTIONS() {
-  return corsPreflight();
+export async function OPTIONS(req: Request) {
+  return preflight(req);
 }

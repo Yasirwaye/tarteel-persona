@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { isNative } from "@/lib/platform";
+import ConsentDialog from "@/components/layout/ConsentDialog";
 import Sidebar from "@/components/layout/Sidebar";
 import Navbar from "@/components/layout/Navbar";
 import AudioPlayer from "@/components/audio/AudioPlayer";
@@ -60,6 +61,7 @@ export default function AppLayout({
         <main className="flex-1 overflow-y-auto">{children}</main>
 
         <AudioPlayer />
+        <ConsentDialog />
       </div>
     </div>
   );

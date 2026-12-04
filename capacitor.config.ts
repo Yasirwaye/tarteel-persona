@@ -8,7 +8,8 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: false,
     captureInput: true,
-    webContentsDebuggingEnabled: true,
+    // WebView debugging: Capacitor's default (on in debug builds, off in release),
+    // so a Play Store install cannot be inspected over USB
   },
 
   ios: {

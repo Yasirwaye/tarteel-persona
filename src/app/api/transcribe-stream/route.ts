@@ -1,5 +1,8 @@
 // src/app/api/transcribe-stream/route.ts
-import { withCors, corsPreflight } from "@/lib/cors";
+import { guard, jsonResponse, preflight } from "@/lib/apiGuard";
+
+// One window of live recitation is a few seconds (≈100 KB); voice search a short clip
+const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
 export const maxDuration = 30;
 export const runtime = "nodejs";
 
@@ -80,22 +83,28 @@ function dropReason(seg: Segment): string | null {
   return null;
 }
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: withCors({ "Content-Type": "application/json" }),
-  });
-}
-
 export async function POST(req: Request) {
+  const origin = req.headers.get("origin");
+  const json = (body: unknown, status = 200) => jsonResponse(body, status, origin);
+  // Only the app and its site. Live recitation sends up to ~40 a minute.
+  const refused = guard(req, "transcribe", [[90, 60_000], [3000, 86_400_000]]);
+  if (refused) return refused;
   try {
     if (!process.env.GROQ_API_KEY) {
-      return json({ error: "GROQ_API_KEY is not set" }, 500);
+      console.error("Transcribe API: GROQ_API_KEY is not set");
+      return json({ error: "Recitation checking is unavailable right now" }, 503);
+    }
+    if (Number(req.headers.get("content-length")) > MAX_AUDIO_BYTES + 64 * 1024) {
+      return json({ error: "Audio too large" }, 413);
     }
 
     const formData = await req.formData();
-    const audioFile = formData.get("audio") as File | null;
-    if (!audioFile) return json({ error: "No audio file" }, 400);
+    const audioFile = formData.get("audio");
+    if (!(audioFile instanceof File) || audioFile.size === 0) return json({ error: "No audio file" }, 400);
+    if (audioFile.size > MAX_AUDIO_BYTES) return json({ error: "Audio too large" }, 413);
+    if (audioFile.type && !/^(audio|video)\/|^application\/octet-stream$/.test(audioFile.type)) {
+      return json({ error: "Not audio" }, 415);
+    }
 
     const quality = formData.get("quality") === "accurate" ? "accurate" : "fast";
     const rawPrompt = String(formData.get("prompt") || "").trim();
@@ -127,14 +136,13 @@ export async function POST(req: Request) {
     );
 
     if (!groqResponse.ok) {
-      const errorText = await groqResponse.text();
+      // The status (429 = rate limit) and retry-after drive the client's
+      // pacing; the details stay in the server log
+      console.error("Groq error:", groqResponse.status, (await groqResponse.text()).slice(0, 300));
       const retryAfter = Number(groqResponse.headers.get("retry-after")) || undefined;
       return json(
-        {
-          error: `Groq error (${groqResponse.status}): ${errorText.slice(0, 200)}`,
-          retryAfter,
-        },
-        groqResponse.status
+        { error: `Transcription error (${groqResponse.status})`, retryAfter },
+        groqResponse.status === 429 ? 429 : 502
       );
     }
 
@@ -170,13 +178,11 @@ export async function POST(req: Request) {
       rpm: RPM_PER_MODEL,
     });
   } catch (error) {
-    return json(
-      { error: error instanceof Error ? error.message : "Failed" },
-      500
-    );
+    console.error("Transcribe API error:", error);
+    return json({ error: "Failed" }, 500);
   }
 }
 
-export async function OPTIONS() {
-  return corsPreflight();
+export async function OPTIONS(req: Request) {
+  return preflight(req);
 }

@@ -112,6 +112,29 @@ export async function requestNativePermission(): Promise<boolean> {
 }
 
 /**
+ * Android 12+: prayer notifications at the exact minute need "Alarms &
+ * reminders" (off by default for new installs on Android 14). True when allowed
+ * (always on iOS and older Android).
+ */
+export async function hasExactAlarms(): Promise<boolean> {
+  if (!isNative() || Capacitor.getPlatform() !== "android") return true;
+  try {
+    return (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === "granted";
+  } catch {
+    return true;
+  }
+}
+
+/** Open the system setting for exact alarms; true once allowed. */
+export async function requestExactAlarms(): Promise<boolean> {
+  try {
+    return (await LocalNotifications.changeExactNotificationSetting()).exact_alarm === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Check current native permission state.
  */
 export async function checkNativePermission(): Promise<boolean> {

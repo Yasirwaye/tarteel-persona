@@ -30,6 +30,7 @@ import { useReaderStore } from "@/stores/readerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useSurah } from "@/hooks/useQuran";
 import { useKeepAwake } from "@/hooks/useKeepAwake";
+import { requestConsent } from "@/lib/consent";
 import { useLiveRecitation } from "@/hooks/useLiveRecitation";
 import { useReadingSession } from "@/hooks/useReadingSession";
 import { useSessionStore, sessionId, type SessionMistake } from "@/stores/sessionStore";
@@ -437,6 +438,8 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   }, [isRecording, isProcessing, stage, currentWordIndex]);
 
   const handleStartReciting = async () => {
+    // First time: say where the voice goes and ask (remembered afterwards)
+    if (!(await requestConsent("voice"))) return;
     preloadRecitationLocator(); // for recognizing a verse from anywhere in the Quran
     recordedAttemptRef.current = false;
     stoppedRef.current = false;

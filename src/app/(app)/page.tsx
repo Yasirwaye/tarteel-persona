@@ -27,6 +27,7 @@ import { useReflectionsStore } from "@/stores/reflectionsStore";
 import { useActivityStore } from "@/stores/activityStore";
 import { useHydrated } from "@/hooks/useHydrated";
 import DailyVerseCard from "@/components/daily/DailyVerseCard";
+import { isNative } from "@/lib/platform";
 
 const container = {
   hidden: { opacity: 0 },
@@ -267,7 +268,7 @@ export default function HomePage() {
         <h3 className="text-xs font-semibold text-surface-500 uppercase tracking-wider mb-3">
           Quick Actions
         </h3>
-        <div className="grid grid-cols-3 gap-3">
+        <div className={hydrated && isNative() ? "grid grid-cols-2 gap-3" : "grid grid-cols-3 gap-3"}>
           <Link href="/surah">
             <div className="aspect-square md:aspect-auto md:p-5 p-3 rounded-2xl bg-gradient-to-br from-primary-900/30 to-surface-900/50 border border-primary-800/20 hover:border-primary-600/40 transition-all flex flex-col items-center md:items-start justify-center md:justify-start gap-2 text-center md:text-left">
               <BookOpen className="w-6 h-6 text-primary-400" />
@@ -305,6 +306,8 @@ export default function HomePage() {
             </div>
           </Link>
 
+          {/* AI chat is on the website only for now (not in the store apps) */}
+          {hydrated && !isNative() && (
           <Link href="/chat">
             <div className="aspect-square md:aspect-auto md:p-5 p-3 rounded-2xl bg-gradient-to-br from-purple-900/30 to-surface-900/50 border border-purple-800/20 hover:border-purple-600/40 transition-all flex flex-col items-center md:items-start justify-center md:justify-start gap-2 text-center md:text-left">
               <MessageSquare className="w-6 h-6 text-purple-400" />
@@ -316,6 +319,7 @@ export default function HomePage() {
               </div>
             </div>
           </Link>
+          )}
         </div>
       </motion.div>
 

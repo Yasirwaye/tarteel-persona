@@ -3,6 +3,7 @@
 
 import { apiUrl } from "@/lib/apiBase";
 
+import { requestConsent } from "@/lib/consent";
 import { useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mic, Square, Loader2 } from "lucide-react";
@@ -45,6 +46,7 @@ export default function VoiceSearchButton({ onTranscript, className }: Props) {
   }, []);
 
   const startRecording = useCallback(async () => {
+    if (!(await requestConsent("voice"))) return;
     try {
       chunksRef.current = [];
 

@@ -15,6 +15,8 @@ import {
   scheduleAllPrayerNotifications,
   requestNativePermission,
   checkNativePermission,
+  hasExactAlarms,
+  requestExactAlarms,
   testNativeAdhan,
   scheduleNativeAdhanTest,
   cancelNativeAdhanTest,
@@ -263,6 +265,14 @@ export async function requestNotificationPermission(): Promise<boolean> {
   if (isNative()) {
     const granted = await requestNativePermission();
     if (!granted) toast.error("Notifications denied — enable in system settings");
+    else if (!(await hasExactAlarms())) {
+      // Without it Android may deliver the adhan minutes late
+      toast.info("Allow alarms for on-time adhan", {
+        description: "Android needs \"Alarms & reminders\" to sound the adhan at the exact prayer time.",
+        duration: 15000,
+        action: { label: "Allow", onClick: () => void requestExactAlarms().then(() => scheduleAllPrayerNotifications()) },
+      });
+    }
     return granted;
   }
 

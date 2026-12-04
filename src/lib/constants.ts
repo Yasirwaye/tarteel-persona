@@ -1,6 +1,6 @@
 // src/lib/constants.ts
 
-export const APP_NAME = "Tarteel Personal";
+export const APP_NAME = "Tilawah";
 export const APP_VERSION = "1.0.0";
 
 // Audio CDN sources

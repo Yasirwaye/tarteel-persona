@@ -89,7 +89,7 @@ export default function Sidebar({
                   Tilawah
                 </p>
                 <p className="text-xs text-primary-400 whitespace-nowrap -mt-0.5">
-                  Premium Unlocked
+                  Quran companion
                 </p>
               </motion.div>
             )}
@@ -177,24 +177,7 @@ export default function Sidebar({
       {/* Bottom */}
       <div className="p-2 border-t border-white/[0.05] space-y-1 flex-shrink-0">
         <AnimatePresence>
-          {!isCollapsed && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="mx-2 mb-2 p-3 rounded-xl bg-gradient-to-br from-gold-900/30 to-gold-950/20 border border-gold-700/20"
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-                <span className="text-xs font-semibold text-gold-400">
-                  Premium Unlocked
-                </span>
-              </div>
-              <p className="text-xs text-surface-500 leading-relaxed">
-                All features available.
-              </p>
-            </motion.div>
-          )}
+
         </AnimatePresence>
 
         <Link

@@ -25,6 +25,8 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   "/memorization": { title: "Memorization", subtitle: "Hifz with spaced repetition" },
   "/search": { title: "Search", subtitle: "Find anything in the Quran" },
   "/chat": { title: "AI Chat", subtitle: "Ask about the Quran" },
+  "/privacy": { title: "Privacy", subtitle: "How your data is handled" },
+  "/terms": { title: "Terms", subtitle: "Terms of use" },
   "/daily/history": { title: "Reflection History", subtitle: "Your spiritual journal" },
   "/stats": { title: "Stats", subtitle: "Your progress" },
   "/activity": { title: "Activity", subtitle: "Sessions, recordings & statistics" },

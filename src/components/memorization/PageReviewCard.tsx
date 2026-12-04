@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { requestConsent } from "@/lib/consent";
 import { motion } from "framer-motion";
 import {
   Mic,
@@ -92,6 +93,7 @@ export default function PageReviewCard({ memorizedPage, onComplete }: Props) {
   }, [isRecording, isProcessing, stage]);
 
   const handleStart = async () => {
+    if (!(await requestConsent("voice"))) return;
     setStage("live");
     await startRecording();
   };

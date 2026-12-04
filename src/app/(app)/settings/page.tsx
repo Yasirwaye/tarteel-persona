@@ -1,7 +1,7 @@
 // src/app/(app)/settings/page.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Settings as SettingsIcon,
@@ -28,6 +28,14 @@ import { useMemorizationStore } from "@/stores/memorizationStore";
 import { useReflectionsStore } from "@/stores/reflectionsStore";
 import { useActivityStore } from "@/stores/activityStore";
 import { useChatStore } from "@/stores/chatStore";
+import { useSessionStore } from "@/stores/sessionStore";
+import { useRecitationStore } from "@/stores/recitationStore";
+import { usePrayerStore } from "@/stores/prayerStore";
+import { useAudioStore } from "@/stores/audioStore";
+import { clearRecordings } from "@/lib/recordingsDb";
+import { hasConsent, withdrawConsent } from "@/lib/consent";
+import Link from "next/link";
+import { cancelAllPrayerNotifications } from "@/lib/nativeNotifications";
 import { RECITERS } from "@/lib/quran-api";
 import { cn } from "@/lib/utils";
 
@@ -111,7 +119,7 @@ export default function SettingsPage() {
         if (data.chat) useChatStore.setState(data.chat);
 
         toast.success("Data restored — reloading...");
-        setTimeout(() => window.location.reload(), 1000);
+        setTimeout(() => window.location.replace("/"), 1000); // the apps can only load their start page
       } catch (err) {
         toast.error("Failed to import — invalid backup file");
         console.error(err);
@@ -126,23 +134,38 @@ export default function SettingsPage() {
     toast.success("Settings reset to defaults");
   };
 
-  const clearAllData = () => {
+  // Shown only once voice consent was given (known after mounting)
+  const [voiceConsent, setVoiceConsent] = useState(false);
+  useEffect(() => setVoiceConsent(hasConsent("voice")), []);
+
+  // Everything the app keeps on this device, gone (privacy: "delete my data")
+  const clearAllData = async () => {
     const confirmText = "DELETE";
     const input = prompt(
-      `⚠️ This will permanently delete ALL your data:\n\n• Bookmarks\n• Notes\n• Reflections\n• Memorization progress\n• Activity history\n• Chat history\n\nType "${confirmText}" to confirm:`
+      `⚠️ This will permanently delete ALL your data on this device:\n\n• Recitation recordings\n• Sessions, recitation history and activity\n• Memorization progress\n• Bookmarks, notes and reflections\n• Chat history\n• Prayer location and all settings\n\nType "${confirmText}" to confirm:`
     );
     if (input !== confirmText) return;
 
-    useReaderStore.persist.clearStorage();
-    useBookmarkStore.persist.clearStorage();
-    useNotesStore.persist.clearStorage();
-    useMemorizationStore.persist.clearStorage();
-    useReflectionsStore.persist.clearStorage();
-    useActivityStore.persist.clearStorage();
-    useChatStore.persist.clearStorage();
+    for (const store of [
+      useReaderStore, useBookmarkStore, useNotesStore, useMemorizationStore, useReflectionsStore,
+      useActivityStore, useChatStore, useSessionStore, useRecitationStore, usePrayerStore,
+      useAudioStore, useSettingsStore,
+    ]) {
+      store.persist.clearStorage();
+    }
+    await clearRecordings().catch(() => {});
+    await cancelAllPrayerNotifications().catch(() => {});
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+    } catch {}
+    // Offline copies of audio and Quran data (website)
+    try {
+      if ("caches" in window) for (const key of await caches.keys()) await caches.delete(key);
+    } catch {}
 
     toast.success("All data cleared — reloading...");
-    setTimeout(() => window.location.reload(), 1000);
+    setTimeout(() => window.location.replace("/"), 1000); // the apps can only load their start page
   };
 
   const sections = [
@@ -417,12 +440,11 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <h3 className="text-lg font-bold text-surface-50">Tilawah</h3>
-                    <p className="text-xs text-surface-500">Version 1.0.0 — Personal</p>
+                    <p className="text-xs text-surface-500">Version 1.0.0</p>
                   </div>
                 </div>
                 <p className="text-sm text-surface-300 leading-relaxed">
-                  Your personal Quran companion. Read, understand, memorize, and reflect.
-                  Built with love for personal use.
+                  Your Quran companion. Read, recite, memorize, and reflect.
                 </p>
               </div>
 
@@ -443,10 +465,33 @@ export default function SettingsPage() {
                 <span className="text-sm text-surface-300">View on GitHub</span>
               </a>
 
+              <div className="grid grid-cols-2 gap-3">
+                <Link href="/privacy" className="p-3 rounded-xl bg-surface-900/60 border border-white/[0.05] text-sm text-surface-300 text-center">
+                  Privacy policy
+                </Link>
+                <Link href="/terms" className="p-3 rounded-xl bg-surface-900/60 border border-white/[0.05] text-sm text-surface-300 text-center">
+                  Terms of use
+                </Link>
+              </div>
+
+              {voiceConsent && (
+                <button
+                  onClick={() => {
+                    withdrawConsent("voice");
+                    setVoiceConsent(false);
+                    toast.success("You'll be asked again before your voice is sent");
+                  }}
+                  className="w-full p-3 rounded-xl bg-surface-900/60 border border-white/[0.05] text-sm text-surface-300"
+                >
+                  Withdraw consent to send my voice for checking
+                </button>
+              )}
+
               <p className="text-xs text-center text-surface-600 leading-relaxed">
                 Made with sincerity. May Allah accept it as a continuous sadaqah jariyah.
                 <br />
-                Audio courtesy of everyayah.com
+                Quran text and translations: alquran.cloud, quran.com · Recitations: everyayah.com, mp3quran.net ·
+                Prayer times: aladhan.com
               </p>
             </Section>
           )}

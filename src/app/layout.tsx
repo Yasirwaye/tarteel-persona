@@ -21,8 +21,8 @@ const amiri = Amiri({
 
 export const metadata: Metadata = {
   title: {
-    default: "Tarteel Personal",
-    template: "%s | Tarteel Personal",
+    default: "Tilawah",
+    template: "%s | Tilawah",
   },
   description:
     "Your personal Quran companion — read, listen, understand, and memorize.",
