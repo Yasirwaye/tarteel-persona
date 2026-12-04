@@ -39,7 +39,10 @@ export default function TermsPage() {
 
       <Section title="Quran content and credits">
         <ul>
-          <li>Quran text and translations: alquran.cloud (Tanzil Quran text) and quran.com</li>
+          <li>
+            Quran text: <a href="https://tanzil.net" target="_blank" rel="noopener noreferrer">Tanzil Project</a>{" "}
+            (CC BY 3.0, used unmodified), via alquran.cloud; Quran data also from quran.com
+          </li>
           <li>
             Translations: Saheeh International; Marmaduke Pickthall; The Clear Quran (Dr. Mustafa Khattab);
             Abdullah Yusuf Ali; Muhammad Asad. Each remains the property of its rights holders.
