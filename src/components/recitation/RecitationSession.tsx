@@ -75,6 +75,17 @@ const VIEW_MODES: { id: ViewMode; label: string; icon: typeof BookOpen; mushafLa
   { id: "translation", label: "Translation", icon: AlignLeft },
 ];
 
+/**
+ * The surah a page turn onto mushaf page `page` opens: going forward, the surah
+ * of the page's first verse; going back, the surah of its last verse.
+ */
+function surahAtPage(page: number, forward: boolean): number | null {
+  if (page < 1 || page > 604) return null;
+  if (forward) return PAGE_STARTS[page - 1].surahId;
+  const next = PAGE_STARTS[page]; // first verse of the following page
+  return !next ? 114 : next.ayah === 1 ? next.surahId - 1 : next.surahId;
+}
+
 export default function RecitationSession({ surah, variant = "practice" }: Props) {
   const router = useRouter();
   const isReader = variant === "reader";
@@ -338,6 +349,21 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surah.id]);
 
+  // Swiping past this surah's first or last page opens the surah that page
+  // belongs to (in Juz 'Amma often several surahs away): have its verses and
+  // route ready so that turn shows no loading screen
+  useEffect(() => {
+    if (!ayahs.length) return;
+    const before = surahAtPage(ayahs[0].page - 1, false);
+    const after = surahAtPage(ayahs[ayahs.length - 1].page + 1, true);
+    for (const id of [before, after]) {
+      if (!id || id === surah.id) continue;
+      void fetchSurah(id).catch(() => {});
+      router.prefetch(`${basePathFor(isReader)}/${id}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surah.id, ayahs.length]);
+
   // Opened because the reciter moved here from another surah: start reciting
   // again. A tick later and only if still mounted: with the surah preloaded this
   // runs on mount, and a mount that is immediately undone (React dev) would
@@ -521,14 +547,9 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   // verse; going back, the surah of its last verse (from its first verse on that page)
   const openMushafPage = (page: number, forward: boolean): boolean => {
     if (stage === "live" || page < 1 || page > 604) return false;
+    const surahId = surahAtPage(page, forward)!;
     const start = PAGE_STARTS[page - 1];
-    let surahId = start.surahId;
-    let ayah = start.ayah;
-    if (!forward) {
-      const next = PAGE_STARTS[page]; // first verse of the following page
-      surahId = !next ? 114 : next.ayah === 1 ? next.surahId - 1 : next.surahId;
-      ayah = start.surahId === surahId ? start.ayah : 1;
-    }
+    const ayah = forward || start.surahId === surahId ? start.ayah : 1;
     useMushafNavStore.getState().requestJump(surahId, ayah);
     if (surahId !== surah.id) router.push(`${basePath}/${surahId}`);
     return true;

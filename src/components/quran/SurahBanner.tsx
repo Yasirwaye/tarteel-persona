@@ -19,7 +19,9 @@ export default function SurahBanner({
   const textColor = isDark ? "text-[#e5d9b6]" : "text-[#6b4226]";
 
   return (
-    <div className="my-6 w-full" dir="ltr">
+    // Margins in em: they follow the page's text size, so a page that has to
+    // shrink to fit (several surahs on one page, e.g. 604) shrinks them too
+    <div className="my-[0.7em] w-full" dir="ltr">
       <div className="relative w-full">
         <svg
           viewBox="0 0 1000 100"

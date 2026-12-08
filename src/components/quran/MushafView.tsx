@@ -195,7 +195,7 @@ export default function MushafView({
 
   // A page whose data and font are already cached renders at once (no spinner
   // flash on a page turn); otherwise fetch both, then re-render
-  const [, setLoaded] = useState(0);
+  const [loadedTick, setLoaded] = useState(0);
   const madaniPage = currentPageNumber ? readyPage(currentPageNumber) : null;
   useEffect(() => {
     if (!currentPageNumber) return;
@@ -431,29 +431,58 @@ export default function MushafView({
   useLayoutEffect(() => {
     const root = viewportRef.current;
     if (!root || mushafLayout !== "fill") return;
+    const lineWidth = (l: HTMLElement) => [...l.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0);
     const fit = () => {
       root.querySelectorAll<HTMLElement>(".mushaf-fill").forEach((box) => {
         const lines = [...box.querySelectorAll<HTMLElement>("[data-line]")];
-        const wrapper = box.parentElement;
-        if (!lines.length || !wrapper || !box.clientWidth) return;
+        const card = box.closest<HTMLElement>("[data-mushaf-card]");
+        if (!lines.length || !card || !box.clientWidth) return;
         box.style.removeProperty("--mushaf-fill");
+        for (const l of lines) l.style.removeProperty("font-size");
         const base = parseFloat(getComputedStyle(lines[0]).fontSize);
         // Pages 1–2 are printed as short centred lines: their longest line takes
         // about 70% of the width; every other page's full lines span it
         const opening = box.dataset.opening === "1";
-        const natural = Math.max(
-          ...lines
-            .filter((l) => opening || l.dataset.line === "full")
-            .map((l) => [...l.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0))
-        );
+        for (const l of lines) l.style.removeProperty("justify-content");
+        let full = lines.filter((l) => !opening && l.dataset.line === "full");
+        // A line printed short (the end of a surah, e.g. An-Nas on page 604) is
+        // centred, as in print, instead of stretched across the page
+        const widest = Math.max(0, ...full.map(lineWidth));
+        full = full.filter((l) => {
+          if (lineWidth(l) >= widest * 0.8) return true;
+          l.style.justifyContent = "center";
+          return false;
+        });
+        const natural = opening ? Math.max(...lines.map(lineWidth)) : widest;
         if (!natural || !isFinite(natural)) return;
-        let size = (base * box.clientWidth * (opening ? 0.72 : 0.995)) / natural;
-        box.style.setProperty("--mushaf-fill", `${size}px`);
-        // Too tall for the screen: shrink to fit (a little space comes back between words)
-        const over = box.scrollHeight / Math.max(1, wrapper.clientHeight);
-        if (over > 1) {
-          size /= over;
+        const width = box.clientWidth * (opening ? 0.72 : 0.995);
+        let size = (base * width) / natural;
+        const apply = () => {
           box.style.setProperty("--mushaf-fill", `${size}px`);
+          // Each full line drawn a touch narrower than the widest gets its own
+          // (at most a few percent) larger size, so every one spans the page with
+          // no gaps between words
+          for (const l of full) {
+            l.style.removeProperty("font-size");
+            const w = lineWidth(l);
+            if (w > 0) l.style.fontSize = `${size * Math.min(1.12, Math.max(0.94, width / w))}px`;
+          }
+        };
+        apply();
+        // The last line must end above the page's bottom strip (where the
+        // controls sit): shrink until it does, title boxes and bismillahs included
+        // (measured against the screen's fixed bottom: the page itself grows
+        // with its content, so its own bottom strip moves down with it)
+        const footer = card.lastElementChild as HTMLElement | null;
+        const first = (box.firstElementChild as HTMLElement | null) ?? lines[0];
+        const limit = card.getBoundingClientRect().top + (parseFloat(card.style.minHeight) || card.clientHeight) - (footer?.offsetHeight ?? 0);
+        for (let k = 0; k < 6 && footer; k++) {
+          const top = first.getBoundingClientRect().top;
+          const bottom = lines[lines.length - 1].getBoundingClientRect().bottom;
+          const room = limit - top - 4;
+          if (bottom - top <= room) break;
+          size *= Math.max(0.6, room / (bottom - top));
+          apply();
         }
       });
     };
@@ -471,7 +500,9 @@ export default function MushafView({
       ro.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [mushafLayout, mushafTheme, currentPageNumber, madaniPage, fitHeight, fullBleed?.pageHeader]);
+    // loadedTick: a neighbouring page finished loading and was just drawn; it is
+    // sized before it is painted, so it never shows with gaps and then changes
+  }, [mushafLayout, mushafTheme, currentPageNumber, madaniPage, fitHeight, fullBleed?.pageHeader, loadedTick]);
 
   if (pageNumbers.length === 0) {
     return (
@@ -494,6 +525,7 @@ export default function MushafView({
     const wordIdx = page ? wordIndexOf(page) : null;
     return (
       <div
+        data-mushaf-card
         className={cn(
           "relative h-full flex flex-col overflow-hidden",
           bgClass,
@@ -581,9 +613,10 @@ export default function MushafView({
                         bismillah = (
                           <div
                             key={`bismillah-${startingSurah.id}`}
-                            className={cn("text-center my-3", isDark ? "text-white/90" : "text-black/90")}
+                            className={cn("text-center my-[0.2em]", isDark ? "text-white/90" : "text-black/90")}
                           >
-                            <p className="font-arabic text-2xl tracking-widest">﷽</p>
+                            {/* Sized from the page's text (em), so it shrinks along with it */}
+                            <p className="font-arabic text-[1.35em] leading-[1.5] tracking-widest">﷽</p>
                           </div>
                         );
                       }
