@@ -432,11 +432,16 @@ export default function MushafView({
     const root = viewportRef.current;
     if (!root || mushafLayout !== "fill") return;
     const lineWidth = (l: HTMLElement) => [...l.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0);
-    const fit = () => {
+    const fit = (force = false) => {
       root.querySelectorAll<HTMLElement>(".mushaf-fill").forEach((box) => {
         const lines = [...box.querySelectorAll<HTMLElement>("[data-line]")];
         const card = box.closest<HTMLElement>("[data-mushaf-card]");
         if (!lines.length || !card || !box.clientWidth) return;
+        // Already sized for this page at this width and height: leave it (sizing
+        // again would reset and redo it, a visible flicker)
+        const key = `${box.dataset.page}|${box.clientWidth}|${card.style.minHeight}|${lines.length}`;
+        if (!force && box.dataset.fitKey === key) return;
+        box.dataset.fitKey = key;
         box.style.removeProperty("--mushaf-fill");
         for (const l of lines) l.style.removeProperty("font-size");
         const base = parseFloat(getComputedStyle(lines[0]).fontSize);
@@ -456,7 +461,9 @@ export default function MushafView({
         const natural = opening ? Math.max(...lines.map(lineWidth)) : widest;
         if (!natural || !isFinite(natural)) return;
         const width = box.clientWidth * (opening ? 0.72 : 0.995);
-        let size = (base * width) / natural;
+        // Within sane bounds whatever the measurement (a reading taken mid-layout
+        // must never give a microscopic or huge page)
+        let size = Math.min(40, Math.max(10, (base * width) / natural));
         const apply = () => {
           box.style.setProperty("--mushaf-fill", `${size}px`);
           // Each full line drawn a touch narrower than the widest gets its own
@@ -466,6 +473,14 @@ export default function MushafView({
             l.style.removeProperty("font-size");
             const w = lineWidth(l);
             if (w > 0) l.style.fontSize = `${size * Math.min(1.12, Math.max(0.94, width / w))}px`;
+          }
+          // Whatever the estimate, no line may be wider than the page: one that
+          // spills over is scaled down by exactly the amount it spills
+          for (const l of lines) {
+            if (l.scrollWidth > l.clientWidth + 0.5) {
+              const fs = parseFloat(getComputedStyle(l).fontSize);
+              l.style.fontSize = `${(fs * l.clientWidth) / l.scrollWidth}px`;
+            }
           }
         };
         apply();
@@ -481,19 +496,26 @@ export default function MushafView({
           const bottom = lines[lines.length - 1].getBoundingClientRect().bottom;
           const room = limit - top - 4;
           if (bottom - top <= room) break;
-          size *= Math.max(0.6, room / (bottom - top));
+          size = Math.max(10, size * Math.max(0.6, room / (bottom - top)));
           apply();
         }
       });
     };
     fit();
     // Page fonts arrive after the first paint
-    void document.fonts?.ready.then(fit);
-    // Refit on the next frame, not inside the observer (resizing there loops)
+    void document.fonts?.ready.then(() => fit(true));
+    // Refit when the WIDTH changes (rotation, window size), on the next frame.
+    // Not on height changes: sizing the text changes the height itself, and
+    // reacting to that loops (the text kept zooming in and out)
     let frame = 0;
+    let lastWidth = root.clientWidth;
     const ro = new ResizeObserver(() => {
+      // A scrollbar appearing or going (a few px) is not a new width: refitting
+      // for it narrows the text, the scrollbar goes, and it widens again — a loop
+      if (Math.abs(root.clientWidth - lastWidth) < 24) return;
+      lastWidth = root.clientWidth;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
+      frame = requestAnimationFrame(() => fit(true));
     });
     ro.observe(root);
     return () => {
@@ -704,7 +726,7 @@ export default function MushafView({
                                   )
                                 }
                                 className={cn(
-                                  "cursor-pointer transition-all rounded px-0.5 align-middle",
+                                  "cursor-pointer transition-colors rounded px-0.5 align-middle", // only colours animate: sizes apply at once (they are measured)
                                   isDark
                                     ? "bg-white/15 hover:bg-white/25"
                                     : "bg-black/15 hover:bg-black/25"
@@ -733,7 +755,7 @@ export default function MushafView({
                               }
                               data-ayah={`${word.surahId}:${word.ayahNumber}`}
                               className={cn(
-                                "cursor-pointer transition-all rounded px-0.5",
+                                "cursor-pointer transition-colors rounded px-0.5", // only colours animate: sizes apply at once (they are measured)
                                 // Recitation status takes priority over other highlights
                                 recitationBg
                                   ? recitationBg
