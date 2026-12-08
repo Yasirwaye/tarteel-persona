@@ -222,3 +222,8 @@
   font-size: var(--mushaf-fill, 1.05rem) !important;
   line-height: 1.8 !important;
 }
+
+/* Mushaf pages 1–2: short centred lines with room between them, as printed */
+.mushaf-scale-container.mushaf-fill[data-opening="1"] > div {
+  line-height: 2.7 !important;
+}

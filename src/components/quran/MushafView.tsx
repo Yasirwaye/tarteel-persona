@@ -8,6 +8,7 @@ import { useAudioStore } from "@/stores/audioStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { surahsMetadata } from "@/data/quran/metadata/surahs";
 import SurahBanner from "./SurahBanner";
+import HizbQuarterIcon from "./HizbQuarterIcon";
 import { getJuzForAyah, getHizbForAyah } from "@/data/quran/metadata/juz";
 import type { FullAyah } from "@/lib/quran-api";
 import type { ReaderConfig } from "@/types/reader";
@@ -74,6 +75,7 @@ export interface MushafPageInfo {
   firstAyah: number;
   juz: number;
   hizb: number;
+  hizbQuarter?: number;
 }
 
 // Each word's position within its ayah on a page (end-of-ayah markers skipped,
@@ -265,6 +267,7 @@ export default function MushafView({
       firstAyah: first.ayahNumber,
       juz: madaniPage?.juzNumber || getJuzForAyah(surahId, first.ayahNumber),
       hizb: madaniPage?.hizbNumber || getHizbForAyah(surahId, first.ayahNumber),
+      hizbQuarter: madaniPage?.hizbQuarter ?? 0,
     });
   }, [currentPageNumber, ayahs, surahId, onPageChange, madaniPage]);
 
@@ -435,11 +438,16 @@ export default function MushafView({
         if (!lines.length || !wrapper || !box.clientWidth) return;
         box.style.removeProperty("--mushaf-fill");
         const base = parseFloat(getComputedStyle(lines[0]).fontSize);
+        // Pages 1–2 are printed as short centred lines: their longest line takes
+        // about 70% of the width; every other page's full lines span it
+        const opening = box.dataset.opening === "1";
         const natural = Math.max(
-          ...lines.filter((l) => l.dataset.line === "full").map((l) => [...l.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0))
+          ...lines
+            .filter((l) => opening || l.dataset.line === "full")
+            .map((l) => [...l.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0))
         );
         if (!natural || !isFinite(natural)) return;
-        let size = (base * box.clientWidth * 0.995) / natural;
+        let size = (base * box.clientWidth * (opening ? 0.72 : 0.995)) / natural;
         box.style.setProperty("--mushaf-fill", `${size}px`);
         // Too tall for the screen: shrink to fit (a little space comes back between words)
         const over = box.scrollHeight / Math.max(1, wrapper.clientHeight);
@@ -498,9 +506,14 @@ export default function MushafView({
           // In place of the hidden navbar (same height): the text does not move
           <div className={cn("h-16 flex-shrink-0 flex items-end justify-between px-4 pb-1 text-sm", subtleTextClass)}>
             <span>{surahsMetadata[(page?.surahsOnPage[0] ?? surahId) - 1]?.name}</span>
-            <span className="tabular-nums">
-              {page?.juzNumber ? `Juz ${page.juzNumber}` : ""}
-              {page?.hizbNumber ? `   ·   Hizb ${page.hizbNumber}` : ""}
+            <span className="tabular-nums flex items-center gap-5">
+              {page?.juzNumber ? <span>Juz {page.juzNumber}</span> : null}
+              {page?.hizbNumber ? (
+                <span className="flex items-center gap-1.5">
+                  <HizbQuarterIcon quarter={page.hizbQuarter} className="w-3.5 h-3.5" />
+                  Hizb {page.hizbNumber}
+                </span>
+              ) : null}
             </span>
           </div>
         )}
@@ -514,8 +527,11 @@ export default function MushafView({
               <div
                 dir="rtl"
                 data-page={pageNumber}
+                data-opening={pageNumber <= 2 ? "1" : undefined}
                 className={cn(
-                  "flex flex-col justify-between mushaf-scale-container",
+                  "flex flex-col mushaf-scale-container",
+                  // Pages 1–2: lines grouped under the surah title, as printed
+                  pageNumber <= 2 ? "justify-start" : "justify-between",
                   mushafLayout === "fill" && "mushaf-fill",
                   textClass
                 )}
@@ -580,10 +596,11 @@ export default function MushafView({
                       {bismillah}
                       <div
                         key={line.lineNumber}
-                        data-line={isCenteredLine ? "short" : "full"}
+                        data-line={isCenteredLine || pageNumber <= 2 ? "short" : "full"}
                         className={cn(
                           "flex items-baseline w-full",
-                          isCenteredLine ? "justify-center" : "justify-between"
+                          // Pages 1–2 centre every line, with ordinary word spacing
+                          pageNumber <= 2 ? "justify-center gap-x-[0.1em]" : isCenteredLine ? "justify-center" : "justify-between"
                         )}
                         
                       >

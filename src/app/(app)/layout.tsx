@@ -55,7 +55,7 @@ export default function AppLayout({
         onClose={() => setMobileSidebarOpen(false)}
       />
 
-      <div className="flex flex-col flex-1 overflow-hidden min-w-0">
+      <div className="relative flex flex-col flex-1 overflow-hidden min-w-0">
         <Navbar onMenuToggle={handleMenuToggle} />
 
         <main className="flex-1 overflow-y-auto">{children}</main>

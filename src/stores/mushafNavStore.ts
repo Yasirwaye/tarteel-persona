@@ -9,6 +9,8 @@ export interface MushafPosition {
   page: number;
   juz: number;
   hizb: number;
+  /** Quarter of the hizb the page starts in (1–4), 0 until the page data loads */
+  hizbQuarter?: number;
   firstAyah: number;
 }
 

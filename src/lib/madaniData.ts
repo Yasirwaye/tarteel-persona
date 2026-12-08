@@ -22,6 +22,8 @@ export interface MadaniPage {
   surahsOnPage: number[];
   juzNumber: number;
   hizbNumber: number;
+  /** Which quarter of the hizb the page starts in, 1–4 (0 when unknown) */
+  hizbQuarter: number;
 }
 
 // In-memory cache — once fetched per session, never re-fetched
@@ -50,12 +52,14 @@ export async function fetchMadaniPage(
     // Juz / hizb of the page's first verse (as in a printed mushaf's header)
     let juz = 0;
     let hizb = 0;
+    let rub = 0;
 
-    verses.forEach((v: { verse_key: string; juz_number?: number; hizb_number?: number; words?: Array<Record<string, unknown>> }) => {
+    verses.forEach((v: { verse_key: string; juz_number?: number; hizb_number?: number; rub_el_hizb_number?: number; words?: Array<Record<string, unknown>> }) => {
       const [surahId, ayahNumber] = v.verse_key.split(":").map(Number);
       surahs.add(surahId);
       if (!juz && v.juz_number) juz = v.juz_number;
       if (!hizb && v.hizb_number) hizb = v.hizb_number;
+      if (!rub && v.rub_el_hizb_number) rub = v.rub_el_hizb_number;
 
       (v.words || []).forEach((w) => {
         const ln = (w.line_number as number) || 0;
@@ -102,6 +106,8 @@ export async function fetchMadaniPage(
       surahsOnPage: Array.from(surahs).sort((a, b) => a - b),
       juzNumber: juz,
       hizbNumber: hizb,
+      // rub' al-hizb is numbered 1–240 across the Quran, four to a hizb
+      hizbQuarter: rub ? ((rub - 1) % 4) + 1 : 0,
     };
 
     pageCache.set(pageNumber, page);

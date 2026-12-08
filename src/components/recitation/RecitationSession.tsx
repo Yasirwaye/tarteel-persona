@@ -544,7 +544,9 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
       className={cn(
         "max-w-4xl mx-auto",
         // On phones the mushaf page fills the screen edge to edge
-        fullScreenPage ? "md:px-6 md:pt-6" : cn("px-4 md:px-6", isReader ? "pt-3" : "pt-6")
+        // The navbar floats over this page (4rem): the mushaf's own top strip sits
+        // under it; other layouts start below it
+        fullScreenPage ? "md:px-6 md:pt-6" : cn("px-4 md:px-6", isReader ? "pt-[4.75rem]" : "pt-[5.5rem]")
       )}
       // The mushaf page is the end of the scroll: it reaches the bottom of the
       // screen (the floating controls sit on its own bottom strip)
@@ -677,7 +679,8 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
                 // The controls' row: 1rem above the bottom + the 64px mic + a little air
                 footer: 88,
                 pageNumber: !controlsShown,
-                pageHeader: chromeHidden,
+                // Always there (under the navbar while it shows): the page never resizes
+                pageHeader: true,
               }
             : undefined
         }

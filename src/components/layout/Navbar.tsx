@@ -2,6 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import HizbQuarterIcon from "@/components/quran/HizbQuarterIcon";
 import { usePathname } from "next/navigation";
 import { Bookmark, Menu, Moon, Search, Sun } from "lucide-react";
 import Link from "next/link";
@@ -70,8 +71,14 @@ export default function Navbar({ onMenuToggle }: NavbarProps) {
   return (
     <header
       className={cn(
-        "h-16 flex-shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 border-b border-white/[0.05] bg-surface-950/80 backdrop-blur-xl relative z-20 transition-[margin] duration-200",
-        mushaf && chromeHidden && "-mt-16"
+        "h-16 flex-shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 border-b border-white/[0.05]",
+        // On a surah's page the navbar floats over it (the page keeps its own
+        // top strip underneath), so hiding it slides it away without the
+        // mushaf moving or resizing
+        routeMatch
+          ? "absolute inset-x-0 top-0 z-30 bg-surface-950 transition-transform duration-200"
+          : "relative z-20 bg-surface-950/80 backdrop-blur-xl",
+        mushaf && chromeHidden && "-translate-y-full"
       )}
     >
       <div className={cn("flex items-center gap-2 sm:gap-4 min-w-0", mushaf && "flex-1")}>
@@ -96,7 +103,9 @@ export default function Navbar({ onMenuToggle }: NavbarProps) {
               <span className="block text-[11px] tracking-tight text-surface-400 truncate">
                 {/* "Pg" on the narrowest phones so the hizb still fits */}
                 <span className="min-[380px]:hidden">Pg</span>
-                <span className="hidden min-[380px]:inline">Page</span> {mushaf.page} | Juz {mushaf.juz} | Hizb {mushaf.hizb}
+                <span className="hidden min-[380px]:inline">Page</span> {mushaf.page} | Juz {mushaf.juz} |{" "}
+                <HizbQuarterIcon quarter={mushaf.hizbQuarter ?? 0} className="inline w-3 h-3 -mt-0.5 mr-0.5" />
+                Hizb {mushaf.hizb}
                 {selectedAyah && ` | ${selectedAyah.surahId}:${selectedAyah.ayah}`}
               </span>
             </button>
