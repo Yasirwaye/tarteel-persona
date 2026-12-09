@@ -108,6 +108,11 @@ export default function HomePage() {
   // Pages read or recited today (each page once), and which of the last
   // seven days had any reading, recitation or review
   const { pagesToday, week } = useMemo(() => {
+    // Days exist only on the phone (its own date and time zone): the server's
+    // render shows empty dots, so the two always match
+    if (!hydrated) {
+      return { pagesToday: 0, week: Array.from({ length: 7 }, (_, i) => ({ label: "\u00a0", active: false, today: i === 6 })) };
+    }
     const today = dayStart(0);
     const pages = new Set<number>();
     for (const s of sessions) if (s.startedAt >= today) s.pages.forEach((p) => pages.add(p));
@@ -120,7 +125,7 @@ export default function HomePage() {
       return { label: new Date(from).toLocaleDateString("en-US", { weekday: "narrow" }), active, today: i === 6 };
     });
     return { pagesToday: pages.size, week: days };
-  }, [sessions, activities]);
+  }, [hydrated, sessions, activities]);
   const goalMet = pagesToday >= goal;
 
   // ── Reviews due (memorization) ────────────────────────────────────
