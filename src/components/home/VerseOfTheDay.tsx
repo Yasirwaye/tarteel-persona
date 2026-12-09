@@ -42,7 +42,7 @@ export default function VerseOfTheDay() {
         </div>
       ) : (
         <>
-          <p className="font-arabic text-2xl text-right text-surface-50 leading-[2.2] mt-3" dir="rtl" lang="ar">
+          <p className="font-arabic text-[1.6rem] text-right text-surface-50 leading-[2.6] mt-4 mb-1" dir="rtl" lang="ar">
             {ayah.textUthmani}
           </p>
           <p className="text-sm text-surface-300 leading-relaxed mt-2">&ldquo;{ayah.translation}&rdquo;</p>
