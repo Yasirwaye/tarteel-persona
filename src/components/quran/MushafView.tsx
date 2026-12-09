@@ -100,6 +100,14 @@ function wordIndexOf(page: MadaniPage): Map<MadaniWord, number> {
 }
 
 /** A page whose data and font are both loaded, else null */
+/** The mushaf area's height, kept between views (see fitHeight) */
+let lastFitHeight = 0;
+/** Each page's sizes once measured (with its fonts loaded), by page, width and
+ * height: the page looks exactly the same every time it is shown (a page shown
+ * again, or by the next surah's view, was otherwise measured again and moved by
+ * a hair, or by a lot if a font was still loading) */
+const fitCache = new Map<string, { vars: [string, string][]; pad: string; lines: string[]; just: string[] }>();
+
 function readyPage(pageNumber: number): MadaniPage | null {
   return pageNumber >= 1 && pageNumber <= 604 && isPageFontLoaded(pageNumber)
     ? getCachedMadaniPage(pageNumber)
@@ -403,15 +411,19 @@ export default function MushafView({
   // Fit the page to the screen: from its top to the floating controls (and
   // audio player) — so a whole page shows without scrolling, as in a printed mushaf
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [fitHeight, setFitHeight] = useState(0);
-  useEffect(() => {
+  // Starts from the last measured height: a surah change makes a new view, and
+  // sizing its first page with a guess and then again with the real height made
+  // the page jump on arrival
+  const [fitHeight, setFitHeight] = useState(() => lastFitHeight);
+  useLayoutEffect(() => {
     const el = viewportRef.current;
     const main = el?.closest("main");
     if (!el || !main) return;
     const compute = () => {
       const playerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--audio-player-h")) || 0;
       const top = el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
-      setFitHeight(Math.max(360, Math.floor(main.clientHeight - top - bottomInset - playerH)));
+      lastFitHeight = Math.max(360, Math.floor(main.clientHeight - top - bottomInset - playerH));
+      setFitHeight(lastFitHeight);
     };
     compute();
     const ro = new ResizeObserver(compute);
@@ -430,8 +442,15 @@ export default function MushafView({
   // still fit the height. Measured on the pages in the carousel, again on resize.
   useLayoutEffect(() => {
     const root = viewportRef.current;
-    if (!root || mushafLayout !== "fill") return;
-    const lineWidth = (l: HTMLElement) => [...l.children].reduce((w, c) => w + (c as HTMLElement).offsetWidth, 0);
+    // Not before the page height is known: a page is sized once, not twice
+    if (!root || mushafLayout !== "fill" || !fitHeight) return;
+    // Margins included: ayah-end markers keep a fixed space on each side, and
+    // leaving it out let lines with several markers spill past the page
+    const lineWidth = (l: HTMLElement) =>
+      [...l.children].reduce((w, c) => {
+        const st = getComputedStyle(c);
+        return w + (c as HTMLElement).offsetWidth + (parseFloat(st.marginLeft) || 0) + (parseFloat(st.marginRight) || 0);
+      }, 0);
     const fit = (force = false) => {
       root.querySelectorAll<HTMLElement>(".mushaf-fill").forEach((box) => {
         const lines = [...box.querySelectorAll<HTMLElement>("[data-line]")];
@@ -442,6 +461,20 @@ export default function MushafView({
         const key = `${box.dataset.page}|${box.clientWidth}|${card.style.minHeight}|${lines.length}`;
         if (!force && box.dataset.fitKey === key) return;
         box.dataset.fitKey = key;
+        const cached = fitCache.get(key);
+        if (cached) {
+          for (const n of ["--mushaf-fill", "--mushaf-lh", "--mushaf-x"]) box.style.removeProperty(n);
+          for (const [n, v] of cached.vars) box.style.setProperty(n, v);
+          box.style.paddingInline = cached.pad;
+          lines.forEach((l, i) => {
+            l.style.fontSize = cached.lines[i] ?? "";
+            l.style.justifyContent = cached.just[i] ?? "";
+          });
+          return;
+        }
+        // Sized while a font is still arriving: sized again once it has
+        const fontsLoading = document.fonts?.status === "loading";
+        box.style.removeProperty("padding-inline");
         box.style.removeProperty("--mushaf-fill");
         for (const l of lines) l.style.removeProperty("font-size");
         const base = parseFloat(getComputedStyle(lines[0]).fontSize);
@@ -460,7 +493,7 @@ export default function MushafView({
         });
         const natural = opening ? Math.max(...lines.map(lineWidth)) : widest;
         if (!natural || !isFinite(natural)) return;
-        const width = box.clientWidth * (opening ? 0.72 : 0.995);
+        let width = box.clientWidth * (opening ? 0.72 : 0.995);
         // Within sane bounds whatever the measurement (a reading taken mid-layout
         // must never give a microscopic or huge page)
         let size = Math.min(40, Math.max(10, (base * width) / natural));
@@ -476,10 +509,11 @@ export default function MushafView({
           }
           // Whatever the estimate, no line may be wider than the page: one that
           // spills over is scaled down by exactly the amount it spills
+          // (a few rounds: the markers' fixed margins do not shrink with the text)
           for (const l of lines) {
-            if (l.scrollWidth > l.clientWidth + 0.5) {
+            for (let r = 0; r < 4 && l.scrollWidth > l.clientWidth + 0.5; r++) {
               const fs = parseFloat(getComputedStyle(l).fontSize);
-              l.style.fontSize = `${(fs * l.clientWidth) / l.scrollWidth}px`;
+              l.style.fontSize = `${(fs * l.clientWidth * 0.99) / l.scrollWidth}px`;
             }
           }
         };
@@ -491,19 +525,70 @@ export default function MushafView({
         const footer = card.lastElementChild as HTMLElement | null;
         const first = (box.firstElementChild as HTMLElement | null) ?? lines[0];
         const limit = card.getBoundingClientRect().top + (parseFloat(card.style.minHeight) || card.clientHeight) - (footer?.offsetHeight ?? 0);
-        for (let k = 0; k < 6 && footer; k++) {
+        // On a short screen the lines first move closer together (down to the
+        // printed mushaf's spacing); only then is the text made smaller, which
+        // would leave gaps between the words
+        box.style.removeProperty("--mushaf-lh");
+        box.style.removeProperty("--mushaf-x");
+        const tall = () => {
           const top = first.getBoundingClientRect().top;
           const bottom = lines[lines.length - 1].getBoundingClientRect().bottom;
-          const room = limit - top - 4;
-          if (bottom - top <= room) break;
-          size = Math.max(10, size * Math.max(0.6, room / (bottom - top)));
+          return { h: bottom - top, room: limit - top - 4 };
+        };
+        if (footer && !opening) {
+          let lh = 1.8;
+          for (let k = 0; k < 4; k++) {
+            const { h, room } = tall();
+            if (h <= room || lh <= 1.42) break;
+            lh = Math.max(1.42, lh * (room / h) - 0.01);
+            box.style.setProperty("--mushaf-lh", String(lh));
+          }
+          // Then the surah title boxes and bismillahs get smaller (in print
+          // each takes about one line's height; here they are drawn larger)
+          if (box.querySelector(".mushaf-banner, .mushaf-bism")) {
+            for (const x of [0.8, 0.6, 0.4]) {
+              const { h, room } = tall();
+              if (h <= room) break;
+              box.style.setProperty("--mushaf-x", String(x));
+            }
+          }
+        }
+        const widthSize = size;
+        for (let k = 0; k < 6 && footer; k++) {
+          const { h, room } = tall();
+          if (h <= room) break;
+          size = Math.max(10, size * Math.max(0.6, room / h));
           apply();
+        }
+        // Text made smaller to fit the height: the lines are made narrower by as
+        // much (centred), so the words keep their usual spacing instead of being
+        // spread across the page
+        if (!opening && size < widthSize * 0.99) {
+          const pad = (box.clientWidth * (1 - size / widthSize)) / 2;
+          box.style.paddingInline = `${pad}px`;
+          width = (box.clientWidth - 2 * pad) * 0.995;
+          apply();
+        }
+        if (fontsLoading) {
+          box.dataset.fitKey = "";
+        } else {
+          fitCache.set(key, {
+            vars: ["--mushaf-fill", "--mushaf-lh", "--mushaf-x"]
+              .map((n) => [n, box.style.getPropertyValue(n)] as [string, string])
+              .filter(([, v]) => v),
+            pad: box.style.paddingInline,
+            lines: lines.map((l) => l.style.fontSize),
+            just: lines.map((l) => l.style.justifyContent),
+          });
         }
       });
     };
     fit();
-    // Page fonts arrive after the first paint
-    void document.fonts?.ready.then(() => fit(true));
+    // Pages are drawn only once their font has loaded, so a page already sized
+    // is not sized again (doing so on every page turn moved it by a hair)
+    void document.fonts?.ready.then(() => fit());
+    const onFonts = () => fit();
+    document.fonts?.addEventListener("loadingdone", onFonts);
     // Refit when the WIDTH changes (rotation, window size), on the next frame.
     // Not on height changes: sizing the text changes the height itself, and
     // reacting to that loops (the text kept zooming in and out)
@@ -521,6 +606,7 @@ export default function MushafView({
     return () => {
       ro.disconnect();
       cancelAnimationFrame(frame);
+      document.fonts?.removeEventListener("loadingdone", onFonts);
     };
     // loadedTick: a neighbouring page finished loading and was just drawn; it is
     // sized before it is painted, so it never shows with gaps and then changes
@@ -635,7 +721,7 @@ export default function MushafView({
                         bismillah = (
                           <div
                             key={`bismillah-${startingSurah.id}`}
-                            className={cn("text-center my-[0.2em]", isDark ? "text-white/90" : "text-black/90")}
+                            className={cn("mushaf-bism text-center my-[0.2em]", isDark ? "text-white/90" : "text-black/90")}
                           >
                             {/* Sized from the page's text (em), so it shrinks along with it */}
                             <p className="font-arabic text-[1.35em] leading-[1.5] tracking-widest">﷽</p>

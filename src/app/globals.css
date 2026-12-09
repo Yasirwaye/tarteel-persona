@@ -220,7 +220,28 @@
 }
 .mushaf-scale-container.mushaf-fill > div {
   font-size: var(--mushaf-fill, 1.05rem) !important;
-  line-height: 1.8 !important;
+  /* Tightened by MushafView on short screens before the text is made smaller */
+  line-height: var(--mushaf-lh, 1.8) !important;
+}
+
+/* On a short screen MushafView turns --mushaf-x down (1 → 0.4) to make the
+   surah title boxes and bismillahs smaller before it makes the text smaller */
+.mushaf-scale-container.mushaf-fill .mushaf-banner {
+  margin-block: calc(0.7em * var(--mushaf-x, 1)) !important;
+}
+.mushaf-scale-container.mushaf-fill .mushaf-banner > div {
+  width: calc(100% * (0.5 + 0.5 * var(--mushaf-x, 1)));
+}
+.mushaf-scale-container.mushaf-fill[style*="--mushaf-x"] .mushaf-banner p {
+  font-size: calc(1.5rem * (0.6 + 0.4 * var(--mushaf-x, 1))) !important;
+  line-height: 1.2 !important;
+}
+.mushaf-scale-container.mushaf-fill .mushaf-bism {
+  margin-block: calc(0.2em * var(--mushaf-x, 1)) !important;
+}
+.mushaf-scale-container.mushaf-fill .mushaf-bism > p {
+  font-size: calc(1.35em * (0.6 + 0.4 * var(--mushaf-x, 1))) !important;
+  line-height: calc(1.5 - 0.3 * (1 - var(--mushaf-x, 1))) !important;
 }
 
 /* Mushaf pages 1–2: short centred lines with room between them, as printed */

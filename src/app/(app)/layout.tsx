@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { isNative } from "@/lib/platform";
 import ConsentDialog from "@/components/layout/ConsentDialog";
 import Sidebar from "@/components/layout/Sidebar";
@@ -17,6 +18,7 @@ export default function AppLayout({
 }) {
   // Desktop: controls collapsed/expanded width
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const mushafRoute = /^\/(surah|recitation)\/\d+\/?$/.test(usePathname() ?? "");
 
   // Mobile: controls drawer open/closed
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -58,7 +60,9 @@ export default function AppLayout({
       <div className="relative flex flex-col flex-1 overflow-hidden min-w-0">
         <Navbar onMenuToggle={handleMenuToggle} />
 
-        <main className="flex-1 overflow-y-auto">{children}</main>
+        {/* No scrollbar beside the mushaf: one coming and going changed the
+            width, and the page was sized for either width */}
+        <main className={`flex-1 overflow-y-auto${mushafRoute ? " [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : ""}`}>{children}</main>
 
         <AudioPlayer />
         <ConsentDialog />

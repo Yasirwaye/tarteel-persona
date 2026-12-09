@@ -21,8 +21,8 @@ export default function SurahBanner({
   return (
     // Margins in em: they follow the page's text size, so a page that has to
     // shrink to fit (several surahs on one page, e.g. 604) shrinks them too
-    <div className="my-[0.7em] w-full" dir="ltr">
-      <div className="relative w-full">
+    <div className="mushaf-banner my-[0.7em] w-full" dir="ltr">
+      <div className="relative w-full mx-auto">
         <svg
           viewBox="0 0 1000 100"
           className="w-full h-auto"
