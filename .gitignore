@@ -33,3 +33,4 @@ keystore.properties
 *.jks
 *.keystore
 *.aab
+.next-test/

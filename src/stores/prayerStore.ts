@@ -96,7 +96,8 @@ export const usePrayerStore = create<PrayerState>()(
             lastFetchedAt: Date.now(),
           });
         } catch (err) {
-          console.error("[Prayer] Fetch failed:", err);
+          // Offline or a weak signal: the times are fetched again next time
+          console.warn("[Prayer] Could not fetch prayer times:", err);
         }
       },
 

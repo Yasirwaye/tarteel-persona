@@ -128,6 +128,21 @@ interface AudioStore {
   clearLastPosition: (surahId: number) => void;
 }
 
+function wholeSurah(surahId: number, totalAyahs: number): AudioQueueItem[] {
+  return Array.from({ length: totalAyahs }, (_, i) => ({ surahId, ayahNumber: i + 1 }));
+}
+
+/** A single verse playing on its own becomes a place in its whole surah, so the
+ * back and next buttons can move from it (not a chosen range: it stays as is) */
+function widenToSurah(
+  state: { repeatMode: RepeatMode; currentSurahId: number | null; currentAyahNumber: number | null; totalAyahsInSurah: number; queue: AudioQueueItem[] },
+  set: (p: { queue: AudioQueueItem[]; queueIndex: number }) => void
+) {
+  const { currentSurahId: id, currentAyahNumber: ayah, totalAyahsInSurah: total } = state;
+  if (state.repeatMode === "range" || !id || !ayah || total < 2 || state.queue.length >= total) return;
+  set({ queue: wholeSurah(id, total), queueIndex: ayah - 1 });
+}
+
 export const useAudioStore = create<AudioStore>()(
   persist(
     (set, get) => ({
@@ -178,16 +193,16 @@ export const useAudioStore = create<AudioStore>()(
       },
 
       playSurah: (surahId, totalAyahs, startFrom = 1) => {
-        const queue: AudioQueueItem[] = [];
-        for (let i = startFrom; i <= totalAyahs; i++) {
-          queue.push({ surahId, ayahNumber: i });
-        }
+        // The whole surah, from wherever it starts: the back button can then go
+        // to the verses before the starting one
+        const queue = wholeSurah(surahId, totalAyahs);
+        const from = Math.min(Math.max(1, startFrom), totalAyahs);
         set({
           currentSurahId: surahId,
-          currentAyahNumber: startFrom,
+          currentAyahNumber: from,
           totalAyahsInSurah: totalAyahs,
           queue,
-          queueIndex: 0,
+          queueIndex: from - 1,
           currentRepeat: 0,
           isPlaying: true,
           currentTime: 0,
@@ -235,7 +250,11 @@ export const useAudioStore = create<AudioStore>()(
       },
 
       next: () => {
-        const state = get();
+        // One verse forward per press; a single verse played on its own goes on
+        // into the rest of its surah (a chosen range stays within the range)
+        let state = get();
+        if (state.queueIndex >= state.queue.length - 1) widenToSurah(state, set);
+        state = get();
         if (state.queueIndex < state.queue.length - 1) {
           const nextIdx = state.queueIndex + 1;
           const nextItem = state.queue[nextIdx];
@@ -250,12 +269,10 @@ export const useAudioStore = create<AudioStore>()(
       },
 
       previous: () => {
-        const state = get();
-        if (state.currentTime > 3) {
-          // If past 3 seconds, restart current ayah
-          set({ currentTime: 0 });
-          return;
-        }
+        // One verse back per press (pressed three times: three verses back)
+        let state = get();
+        if (state.queueIndex <= 0) widenToSurah(state, set);
+        state = get();
         if (state.queueIndex > 0) {
           const prevIdx = state.queueIndex - 1;
           const prevItem = state.queue[prevIdx];

@@ -26,6 +26,18 @@ export interface MadaniPage {
   hizbQuarter: number;
 }
 
+/** fetch, tried again twice (after 0.5 s and 1.5 s) when the network fails */
+async function fetchWithRetry(url: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url);
+    } catch (err) {
+      if (attempt >= 2) throw err;
+      await new Promise((r) => setTimeout(r, attempt === 0 ? 500 : 1500));
+    }
+  }
+}
+
 // In-memory cache — once fetched per session, never re-fetched
 const pageCache = new Map<number, MadaniPage>();
 
@@ -36,7 +48,7 @@ export async function fetchMadaniPage(
 
   try {
     const url = `https://api.quran.com/api/v4/verses/by_page/${pageNumber}?words=true&word_fields=line_number,code_v1,page_number,char_type_name&per_page=300`;
-    const res = await fetch(url);
+    const res = await fetchWithRetry(url);
     if (!res.ok) throw new Error(`API ${res.status}`);
 
     const data = await res.json();
@@ -113,7 +125,9 @@ export async function fetchMadaniPage(
     pageCache.set(pageNumber, page);
     return page;
   } catch (err) {
-    console.error("[MadaniData] Failed to fetch page", pageNumber, err);
+    // A failed request on a phone (weak signal, the app in the background) is
+    // expected, not a bug: the page is fetched again when it is next needed
+    console.warn("[MadaniData] Could not fetch page", pageNumber, err);
     return null;
   }
 }

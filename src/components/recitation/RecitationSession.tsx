@@ -188,6 +188,7 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   const { addAttempt } = useRecitationStore();
   const { playSurah, playRange, stop: stopAudio } = useAudioStore();
   const isListening = useAudioStore((s) => s.isPlaying && s.currentSurahId === surah.id);
+  const playerOpen = useAudioStore((s) => s.currentSurahId !== null);
 
   // Build expected text — either full surah or just retry range
   const { expectedText, expectedWords, wordAyahMap, activeAyahs } = useMemo(() => {
@@ -558,7 +559,10 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
   // The mushaf fills the phone screen; tapping it hides the navbar and these
   // controls (not while reciting: the stop button lives here)
   const fullScreenPage = viewMode === "mushaf" && stage !== "results";
-  const controlsShown = !(chromeHidden && stage !== "live" && !reciteMenuOpen);
+  // While the audio player is open (playing or paused) it has its own controls:
+  // this bar steps aside until the player is closed with its X
+  const barAside = playerOpen && stage !== "live" && !reciteMenuOpen;
+  const controlsShown = !((chromeHidden || barAside) && stage !== "live" && !reciteMenuOpen);
 
   return (
     <div
@@ -698,7 +702,8 @@ export default function RecitationSession({ surah, variant = "practice" }: Props
           fullScreenPage
             ? {
                 // The controls' row: 1rem above the bottom + the 64px mic + a little air
-                footer: 88,
+                // (with the player open the bar is away: just the page number)
+                footer: barAside ? 28 : 88,
                 pageNumber: !controlsShown,
                 // Always there (under the navbar while it shows): the page never resizes
                 pageHeader: true,

@@ -204,15 +204,25 @@ export default function MushafView({
   // A page whose data and font are already cached renders at once (no spinner
   // flash on a page turn); otherwise fetch both, then re-render
   const [loadedTick, setLoaded] = useState(0);
+  const [retryTick, setRetry] = useState(0);
   const madaniPage = currentPageNumber ? readyPage(currentPageNumber) : null;
   useEffect(() => {
     if (!currentPageNumber) return;
     let cancelled = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const retry = () => setRetry((n) => n + 1);
     const load = (p: number) =>
       p >= 1 && p <= 604 ? Promise.all([fetchMadaniPage(p), loadPageFont(p)]) : Promise.resolve();
     load(currentPageNumber).then(() => {
       if (cancelled) return;
       setLoaded((n) => n + 1);
+      // The page could not be fetched (no network): try again in a few
+      // seconds, and as soon as the phone is back online
+      if (!readyPage(currentPageNumber)) {
+        again = setTimeout(retry, 4000);
+        window.addEventListener("online", retry, { once: true });
+        return;
+      }
       preloadAdjacentPagesData(currentPageNumber);
       preloadAdjacentPages(currentPageNumber);
       // The neighbours show beside the page while swiping
@@ -222,8 +232,10 @@ export default function MushafView({
     });
     return () => {
       cancelled = true;
+      clearTimeout(again);
+      window.removeEventListener("online", retry);
     };
-  }, [currentPageNumber]);
+  }, [currentPageNumber, retryTick]);
 
 
   // Auto-flip page when audio plays an ayah on different page
@@ -458,7 +470,7 @@ export default function MushafView({
         if (!lines.length || !card || !box.clientWidth) return;
         // Already sized for this page at this width and height: leave it (sizing
         // again would reset and redo it, a visible flicker)
-        const key = `${box.dataset.page}|${box.clientWidth}|${card.style.minHeight}|${lines.length}`;
+        const key = `${box.dataset.page}|${box.clientWidth}|${card.style.minHeight}|${(card.lastElementChild as HTMLElement | null)?.offsetHeight ?? 0}|${lines.length}`;
         if (!force && box.dataset.fitKey === key) return;
         box.dataset.fitKey = key;
         const cached = fitCache.get(key);
@@ -530,6 +542,11 @@ export default function MushafView({
         // would leave gaps between the words
         box.style.removeProperty("--mushaf-lh");
         box.style.removeProperty("--mushaf-x");
+        // Measured with the lines packed together: spread over the page they
+        // measure as tall as the page, whatever their size (the page can be
+        // taller than its own height for a moment, beside a neighbour not yet
+        // resized, and the text was shrunk for no reason)
+        box.style.justifyContent = "flex-start";
         const tall = () => {
           const top = first.getBoundingClientRect().top;
           const bottom = lines[lines.length - 1].getBoundingClientRect().bottom;
@@ -569,6 +586,7 @@ export default function MushafView({
           width = (box.clientWidth - 2 * pad) * 0.995;
           apply();
         }
+        box.style.removeProperty("justify-content");
         if (fontsLoading) {
           box.dataset.fitKey = "";
         } else {
@@ -610,7 +628,7 @@ export default function MushafView({
     };
     // loadedTick: a neighbouring page finished loading and was just drawn; it is
     // sized before it is painted, so it never shows with gaps and then changes
-  }, [mushafLayout, mushafTheme, currentPageNumber, madaniPage, fitHeight, fullBleed?.pageHeader, loadedTick]);
+  }, [mushafLayout, mushafTheme, currentPageNumber, madaniPage, fitHeight, fullBleed?.pageHeader, fullBleed?.footer, loadedTick]);
 
   if (pageNumbers.length === 0) {
     return (

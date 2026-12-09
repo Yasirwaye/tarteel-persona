@@ -93,6 +93,9 @@ const nextConfig: NextConfig = {
         trailingSlash: true,
       }
     : {
+        // A second dev server (e.g. for tests) can build into its own folder,
+        // so two servers never overwrite each other's files
+        ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
         images: {
           remotePatterns: [
             { protocol: "https" as const, hostname: "everyayah.com" },
