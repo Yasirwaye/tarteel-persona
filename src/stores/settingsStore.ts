@@ -34,6 +34,9 @@ export interface SettingsState {
   mushafTheme: "light" | "dark";
   /** Mushaf page: lines filled edge to edge like print ("fill"), or words spread at a fixed size ("spaced") */
   mushafLayout: "fill" | "spaced";
+  /** Home page: mushaf pages to read or recite each day */
+  dailyPageGoal: number;
+  setDailyPageGoal: (pages: number) => void;
   arabicFont: ArabicFontId;
   arabicFontSize: FontSize;
   translationFontSize: FontSize;
@@ -92,6 +95,7 @@ const DEFAULTS = {
   theme: "dark" as ThemeId,
   mushafTheme: "dark" as "light" | "dark",
   mushafLayout: "fill" as "fill" | "spaced",
+  dailyPageGoal: 1,
   arabicFont: "uthmanic" as ArabicFontId,
   arabicFontSize: "xl" as FontSize,
   translationFontSize: "md" as FontSize,
@@ -122,6 +126,7 @@ export const useSettingsStore = create<SettingsState>()(
       setTheme: (theme) => set({ theme }),
       setMushafTheme: (mushafTheme) => set({ mushafTheme }),
       setMushafLayout: (mushafLayout) => set({ mushafLayout }),
+      setDailyPageGoal: (dailyPageGoal) => set({ dailyPageGoal }),
       setArabicFont: (arabicFont) => set({ arabicFont }),
       setArabicFontSize: (arabicFontSize) => set({ arabicFontSize }),
       setTranslationFontSize: (translationFontSize) => set({ translationFontSize }),
@@ -149,6 +154,7 @@ export const useSettingsStore = create<SettingsState>()(
         theme: state.theme,
         mushafTheme: state.mushafTheme,
         mushafLayout: state.mushafLayout,
+        dailyPageGoal: state.dailyPageGoal,
         arabicFont: state.arabicFont,
         arabicFontSize: state.arabicFontSize,
         translationFontSize: state.translationFontSize,

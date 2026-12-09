@@ -1,52 +1,21 @@
 // src/app/(app)/page.tsx
+// Home: one clear next step (continue where you stopped), a gentle daily goal,
+// the verse of the day, reviews when due, and recent surahs
 "use client";
 
-import { useMemo } from "react";
-import { motion } from "framer-motion";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  Activity,
-  BookOpen,
-  Mic,
-  MessageSquare,
-  ChevronRight,
-  Clock,
-  Bookmark,
-  StickyNote,
-  Brain,
-  Flame,
-  Sparkles,
-  TrendingUp,
-} from "lucide-react";
+import { BookOpen, ChevronRight, Mic, MoonStar, Brain, Target, Check } from "lucide-react";
 import { surahsMetadata } from "@/data/quran/metadata/surahs";
 import { useReaderStore } from "@/stores/readerStore";
-import { useBookmarkStore } from "@/stores/bookmarkStore";
-import { useNotesStore } from "@/stores/notesStore";
 import { useMemorizationStore } from "@/stores/memorizationStore";
-import { useReflectionsStore } from "@/stores/reflectionsStore";
+import { useSessionStore } from "@/stores/sessionStore";
 import { useActivityStore } from "@/stores/activityStore";
+import { useSettingsStore } from "@/stores/settingsStore";
+import { useMushafNavStore } from "@/stores/mushafNavStore";
 import { useHydrated } from "@/hooks/useHydrated";
-import DailyVerseCard from "@/components/daily/DailyVerseCard";
-import { isNative } from "@/lib/platform";
-
-const container = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.08 } },
-};
-
-const item = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.4 } },
-};
-
-function getGreeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return "Good evening 🌙";
-  if (h < 12) return "Good morning 🌅";
-  if (h < 17) return "Good afternoon ☀️";
-  if (h < 21) return "Good evening 🌆";
-  return "Good night 🌙";
-}
+import VerseOfTheDay from "@/components/home/VerseOfTheDay";
+import { cn } from "@/lib/utils";
 
 const HIJRI_MONTHS = [
   "Muharram", "Safar", "Rabi' I", "Rabi' II", "Jumada I", "Jumada II",
@@ -94,396 +63,264 @@ function getIslamicDate(): string {
   return `${HIJRI_MONTHS[m - 1]} ${d}, ${y} AH`;
 }
 
-const NO_PAGES = {};
+/** First mushaf page of each juz (Madani mushaf, 604 pages) */
+const JUZ_START = [1, 22, 42, 62, 82, 102, 121, 142, 162, 182, 201, 222, 242, 262, 282, 302, 322, 342, 362, 382, 402, 422, 442, 462, 482, 502, 522, 542, 562, 582];
+const juzOfPage = (page: number) => JUZ_START.filter((p) => p <= page).length;
+
+const GOAL_CHOICES = [1, 2, 5, 10, 20];
 const NO_ITEMS: never[] = [];
+
+/** Midnight (local) of the day `daysAgo` before today */
+function dayStart(daysAgo: number): number {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - daysAgo);
+  return d.getTime();
+}
 
 export default function HomePage() {
   // Saved data and the clock exist only in the browser: until hydration ends,
   // render as the server did (empty) so the HTML matches, then fill in
   const hydrated = useHydrated();
 
-  // ── Real data from stores ─────────────────────────────────────────
   const storedLastRead = useReaderStore((s) => s.lastRead);
-  const storedRecentSurahIds = useReaderStore((s) => s.recentSurahs);
+  const storedRecentReads = useReaderStore((s) => s.recentReads);
+  const storedRecentIds = useReaderStore((s) => s.recentSurahs);
+  const storedSessions = useSessionStore((s) => s.sessions);
+  const storedActivities = useActivityStore((s) => s.activities);
+  const storedMemorization = useMemorizationStore((s) => s.pages);
+  const goal = useSettingsStore((s) => s.dailyPageGoal) || 1;
+  const setGoal = useSettingsStore((s) => s.setDailyPageGoal);
+  const [goalOpen, setGoalOpen] = useState(false);
+
   const lastRead = hydrated ? storedLastRead : null;
-  const recentSurahIds = hydrated ? storedRecentSurahIds : NO_ITEMS;
+  const recentReads = hydrated ? storedRecentReads : NO_ITEMS;
+  const recentIds = hydrated ? storedRecentIds : NO_ITEMS;
+  const sessions = hydrated ? storedSessions : NO_ITEMS;
+  const activities = hydrated ? storedActivities : NO_ITEMS;
 
-  const storedBookmarks = useBookmarkStore((s) => s.bookmarks);
-  const storedNotes = useNotesStore((s) => s.notes);
-  const bookmarks = hydrated ? storedBookmarks : NO_ITEMS;
-  const notes = hydrated ? storedNotes : NO_ITEMS;
+  // ── Continue ──────────────────────────────────────────────────────
+  const lastPage = lastRead ? recentReads.find((r) => r.surahId === lastRead.surahId)?.page : undefined;
+  const continueHref = lastRead ? `/surah/${lastRead.surahId}?ayah=${lastRead.ayahNumber}` : "/surah/1";
+  const progress = lastRead ? Math.round((lastRead.ayahNumber / Math.max(1, lastRead.totalAyahs)) * 100) : 0;
 
-  const storedMemorizationPages = useMemorizationStore((s) => s.pages);
-  const storedReflections = useReflectionsStore((s) => s.reflections);
-  const memorizationPages = hydrated ? storedMemorizationPages : (NO_PAGES as typeof storedMemorizationPages);
-  const reflections = hydrated ? storedReflections : (NO_PAGES as typeof storedReflections);
+  // ── Today and this week ───────────────────────────────────────────
+  // Pages read or recited today (each page once), and which of the last
+  // seven days had any reading, recitation or review
+  const { pagesToday, week } = useMemo(() => {
+    const today = dayStart(0);
+    const pages = new Set<number>();
+    for (const s of sessions) if (s.startedAt >= today) s.pages.forEach((p) => pages.add(p));
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const from = dayStart(6 - i);
+      const to = from + 86400000;
+      const active =
+        sessions.some((s) => s.startedAt >= from && s.startedAt < to) ||
+        activities.some((a) => a.type === "memorization" && a.timestamp >= from && a.timestamp < to);
+      return { label: new Date(from).toLocaleDateString("en-US", { weekday: "narrow" }), active, today: i === 6 };
+    });
+    return { pagesToday: pages.size, week: days };
+  }, [sessions, activities]);
+  const goalMet = pagesToday >= goal;
 
-  // Subscribe to raw activities array (stable reference unless data changes)
-  const activities = useActivityStore((s) => s.activities);
-  // Calculate heatmap derived data with memo — recomputed only when activities change
-  const heatmap = useMemo(
-    () => (hydrated ? useActivityStore.getState().getHeatmap(7) : []),
+  // ── Reviews due (memorization) ────────────────────────────────────
+  const dueCount = useMemo(() => {
+    if (!hydrated) return 0;
+    return useMemorizationStore.getState().getDueReviews().length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activities, hydrated]
-  );
+  }, [hydrated, storedMemorization]);
 
-  // ── Derived stats ─────────────────────────────────────────────────
-  const memorizedCount = Object.values(memorizationPages).filter(
-    (p) => p.stage === "mature" || p.stage === "mastered"
-  ).length;
-
-  const learningCount = Object.values(memorizationPages).filter(
-    (p) => p.stage === "learning" || p.stage === "young"
-  ).length;
-
-  const reflectionsList = Object.values(reflections);
-  const reflectionCount = reflectionsList.length;
-
-  // Activity in last 7 days
-  const weekActivityCount = heatmap.reduce((sum: number, day: { count: number }) => sum + day.count, 0);
-
-  // Recent surahs (fallback to first 4 if none)
-  const recentSurahs =
-    recentSurahIds.length > 0
-      ? recentSurahIds
-          .map((id) => surahsMetadata.find((s) => s.id === id))
-          .filter(Boolean)
-          .slice(0, 4)
-      : surahsMetadata.slice(0, 4);
-
-  // Continue reading progress %
-  const continueProgress = lastRead
-    ? Math.round((lastRead.ayahNumber / lastRead.totalAyahs) * 100)
-    : 0;
+  // ── Recent surahs (not the one being continued) ───────────────────
+  const recent = recentIds
+    .filter((id) => id !== lastRead?.surahId)
+    .map((id) => surahsMetadata.find((s) => s.id === id))
+    .filter((s): s is (typeof surahsMetadata)[number] => !!s)
+    .slice(0, 4);
 
   return (
-    <motion.div
-      variants={container}
-      initial="hidden"
-      animate="show"
-      className="max-w-5xl mx-auto px-4 md:px-6 py-8 pb-32 space-y-10"
-    >
-      {/* ── Hero greeting ──────────────────────────────────────────── */}
-      <motion.div variants={item} className="space-y-2">
-        <p className="text-sm text-surface-500 font-medium">{hydrated ? getGreeting() : "\u00a0"}</p>
-        <h2 className="text-3xl md:text-4xl font-bold text-surface-50 tracking-tight">
-          Continue your <span className="text-gradient">journey</span>
-        </h2>
-        <p className="text-surface-400 text-sm max-w-md">
-          {hydrated
-            ? new Date().toLocaleDateString("en-US", {
-                weekday: "long",
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })
-            : "\u00a0"}
-        </p>
-        <p className="text-gold-400/80 text-xs mt-1 font-medium">
-          {hydrated ? getIslamicDate() : "\u00a0"}
-        </p>
-      </motion.div>
-
-      {/* ── Continue reading ───────────────────────────────────────── */}
-      {lastRead ? (
-        <motion.div variants={item}>
-          <Link href={`/surah/${lastRead.surahId}#ayah-${lastRead.ayahNumber}`}>
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-900/40 via-surface-900/60 to-surface-900/80 border border-primary-800/30 p-6 group hover:shadow-glow transition-all duration-300">
-              <div className="absolute top-0 right-0 w-64 h-64 opacity-5 pointer-events-none">
-                <div className="font-arabic text-[120px] leading-none text-primary-400 select-none">
-                  ﷽
-                </div>
-              </div>
-
-              <div className="relative flex items-center justify-between gap-4">
-                <div className="space-y-3 min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-primary-400" />
-                    <span className="text-xs text-primary-400 font-medium">
-                      Continue Reading
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-surface-50 truncate">
-                      {lastRead.surahName}
-                    </h3>
-                    <p className="text-surface-400 text-sm mt-0.5">
-                      Verse {lastRead.ayahNumber} of {lastRead.totalAyahs}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="flex-1 max-w-xs h-1.5 bg-surface-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-primary-600 to-primary-400 rounded-full transition-all"
-                        style={{ width: `${continueProgress}%` }}
-                      />
-                    </div>
-                    <span className="text-xs text-surface-500">
-                      {continueProgress}%
-                    </span>
-                  </div>
-                </div>
-
-                <ChevronRight className="w-6 h-6 text-primary-400 group-hover:translate-x-1 transition-transform flex-shrink-0" />
-              </div>
-            </div>
-          </Link>
-        </motion.div>
-      ) : (
-        // No reading history yet — invite to start
-        <motion.div variants={item}>
-          <Link href="/surah">
-            <div className="rounded-2xl bg-gradient-to-br from-surface-900/80 to-surface-900/40 border border-white/[0.05] p-6 hover:border-primary-700/30 transition-all">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <BookOpen className="w-4 h-4 text-primary-400" />
-                    <span className="text-xs text-primary-400 font-medium">
-                      Start Your Journey
-                    </span>
-                  </div>
-                  <h3 className="text-xl font-bold text-surface-50">
-                    Begin reading the Quran
-                  </h3>
-                  <p className="text-surface-400 text-sm mt-1">
-                    Browse all 114 surahs to get started
-                  </p>
-                </div>
-                <ChevronRight className="w-6 h-6 text-primary-400" />
-              </div>
-            </div>
-          </Link>
-        </motion.div>
-      )}
-
-      {/* ── Verse of the day (and its reflection journal) ──────────── */}
-      {hydrated && (
-        <motion.div variants={item}>
-          <DailyVerseCard />
-        </motion.div>
-      )}
-
-      {/* ── Quick actions ──────────────────────────────────────────── */}
-      <motion.div variants={item}>
-        <h3 className="text-xs font-semibold text-surface-500 uppercase tracking-wider mb-3">
-          Quick Actions
-        </h3>
-        <div className={hydrated && isNative() ? "grid grid-cols-2 gap-3" : "grid grid-cols-3 gap-3"}>
-          <Link href="/surah">
-            <div className="aspect-square md:aspect-auto md:p-5 p-3 rounded-2xl bg-gradient-to-br from-primary-900/30 to-surface-900/50 border border-primary-800/20 hover:border-primary-600/40 transition-all flex flex-col items-center md:items-start justify-center md:justify-start gap-2 text-center md:text-left">
-              <BookOpen className="w-6 h-6 text-primary-400" />
-              <div>
-                <p className="text-sm font-semibold text-surface-100">Read Quran</p>
-                <p className="text-[10px] md:text-xs text-surface-500 mt-0.5 hidden md:block">
-                  Browse all 114 surahs
-                </p>
-              </div>
-            </div>
-          </Link>
-
-          {/* Recitation section disabled for now (recite from the Quran page instead):
-          <Link href="/recitation">
-            <div className="aspect-square md:aspect-auto md:p-5 p-3 rounded-2xl bg-gradient-to-br from-gold-900/30 to-surface-900/50 border border-gold-800/20 hover:border-gold-600/40 transition-all flex flex-col items-center md:items-start justify-center md:justify-start gap-2 text-center md:text-left">
-              <Mic className="w-6 h-6 text-gold-400" />
-              <div>
-                <p className="text-sm font-semibold text-surface-100">Practice Recitation</p>
-                <p className="text-[10px] md:text-xs text-surface-500 mt-0.5 hidden md:block">
-                  Improve your Tajweed
-                </p>
-              </div>
-            </div>
-          </Link>
-          */}
-          <Link href="/activity">
-            <div className="aspect-square md:aspect-auto md:p-5 p-3 rounded-2xl bg-gradient-to-br from-gold-900/30 to-surface-900/50 border border-gold-800/20 hover:border-gold-600/40 transition-all flex flex-col items-center md:items-start justify-center md:justify-start gap-2 text-center md:text-left">
-              <Activity className="w-6 h-6 text-gold-400" />
-              <div>
-                <p className="text-sm font-semibold text-surface-100">Activity</p>
-                <p className="text-[10px] md:text-xs text-surface-500 mt-0.5 hidden md:block">
-                  Sessions, recordings &amp; stats
-                </p>
-              </div>
-            </div>
-          </Link>
-
-          {/* AI chat is on the website only for now (not in the store apps) */}
-          {hydrated && !isNative() && (
-          <Link href="/chat">
-            <div className="aspect-square md:aspect-auto md:p-5 p-3 rounded-2xl bg-gradient-to-br from-purple-900/30 to-surface-900/50 border border-purple-800/20 hover:border-purple-600/40 transition-all flex flex-col items-center md:items-start justify-center md:justify-start gap-2 text-center md:text-left">
-              <MessageSquare className="w-6 h-6 text-purple-400" />
-              <div>
-                <p className="text-sm font-semibold text-surface-100">Ask AI</p>
-                <p className="text-[10px] md:text-xs text-surface-500 mt-0.5 hidden md:block">
-                  Understand any verse
-                </p>
-              </div>
-            </div>
-          </Link>
-          )}
+    <div className="max-w-2xl mx-auto px-4 md:px-6 pt-6 pb-32 space-y-6">
+      {/* ── Welcome ─────────────────────────────────────────────────── */}
+      <header className="flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-primary-900/40 border border-primary-700/30 flex items-center justify-center flex-shrink-0">
+          <MoonStar className="w-5 h-5 text-primary-300" />
         </div>
-      </motion.div>
+        <div className="min-w-0">
+          <p className="text-lg font-semibold text-surface-50 leading-tight">
+            Ahlan wa sahlan{" "}
+            <span className="font-arabic text-xl text-gold-300/90" dir="rtl" lang="ar">
+              أهلًا وسهلًا
+            </span>
+          </p>
+          <p className="text-xs text-surface-500">{hydrated ? getIslamicDate() : "\u00a0"}</p>
+        </div>
+      </header>
 
-      {/* ── Your progress (REAL DATA) ──────────────────────────────── */}
-      <motion.div variants={item}>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs font-semibold text-surface-500 uppercase tracking-wider">
-            Your Progress
-          </h3>
-          <Link
-            href="/stats"
-            className="text-xs text-primary-400 hover:text-primary-300 flex items-center gap-1"
+      {/* ── Continue: the one main action ───────────────────────────── */}
+      <section className="rounded-2xl bg-gradient-to-br from-primary-900/40 via-surface-900/70 to-surface-900/90 border border-primary-800/30 p-5">
+        {lastRead ? (
+          <>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-primary-400">Continue</p>
+            <div className="mt-1 flex items-baseline justify-between gap-3">
+              <h2 className="text-xl font-bold text-surface-50 truncate">{lastRead.surahName}</h2>
+              <span className="font-arabic text-xl text-surface-300 flex-shrink-0" dir="rtl" lang="ar">
+                {lastRead.surahNameArabic}
+              </span>
+            </div>
+            <p className="text-sm text-surface-400 mt-0.5">
+              Verse {lastRead.ayahNumber}
+              {lastPage ? ` · Page ${lastPage} · Juz ${juzOfPage(lastPage)}` : ""}
+            </p>
+            <div className="mt-3 flex items-center gap-3">
+              <div className="flex-1 h-1.5 bg-surface-800 rounded-full overflow-hidden">
+                <div className="h-full bg-primary-500 rounded-full" style={{ width: `${progress}%` }} />
+              </div>
+              <span className="text-xs text-surface-500 tabular-nums">{progress}% of the surah</span>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <Link
+                href={continueHref}
+                className="flex items-center justify-center gap-2 rounded-xl bg-primary-600 hover:bg-primary-500 text-white font-semibold py-3 transition-colors"
+              >
+                <BookOpen className="w-4 h-4" /> Read
+              </Link>
+              <Link
+                href={continueHref}
+                onClick={() => useMushafNavStore.getState().setAutoRecite("recite")}
+                className="flex items-center justify-center gap-2 rounded-xl bg-surface-800/80 hover:bg-surface-700 border border-white/[0.06] text-surface-100 font-semibold py-3 transition-colors"
+              >
+                <Mic className="w-4 h-4" /> Recite
+              </Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-primary-400">Begin</p>
+            <h2 className="mt-1 text-xl font-bold text-surface-50">Start with Al-Fatihah</h2>
+            <p className="text-sm text-surface-400 mt-0.5">The opening of the Quran, 7 verses</p>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <Link
+                href="/surah/1"
+                className="flex items-center justify-center gap-2 rounded-xl bg-primary-600 hover:bg-primary-500 text-white font-semibold py-3 transition-colors"
+              >
+                <BookOpen className="w-4 h-4" /> Read
+              </Link>
+              <Link
+                href="/surah"
+                className="flex items-center justify-center gap-2 rounded-xl bg-surface-800/80 hover:bg-surface-700 border border-white/[0.06] text-surface-100 font-semibold py-3 transition-colors"
+              >
+                All surahs
+              </Link>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* ── Today: a small goal and the week, nothing to lose ───────── */}
+      <section className="rounded-2xl bg-surface-900/60 border border-white/[0.05] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <button
+            onClick={() => setGoalOpen(!goalOpen)}
+            className="flex items-center gap-2 text-left"
+            aria-expanded={goalOpen}
           >
-            View all <ChevronRight className="w-3 h-3" />
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <StatCard
-            icon={<Brain className="w-4 h-4 text-purple-400" />}
-            label="Memorized"
-            value={memorizedCount}
-            sublabel={memorizedCount === 1 ? "page" : "pages"}
-            color="purple"
-          />
-          <StatCard
-            icon={<Bookmark className="w-4 h-4 text-gold-400" />}
-            label="Bookmarks"
-            value={bookmarks.length}
-            sublabel={bookmarks.length === 1 ? "verse" : "verses"}
-            color="gold"
-          />
-          <StatCard
-            icon={<StickyNote className="w-4 h-4 text-blue-400" />}
-            label="Notes"
-            value={notes.length}
-            sublabel={notes.length === 1 ? "reflection" : "reflections"}
-            color="blue"
-          />
-          <StatCard
-            icon={<Sparkles className="w-4 h-4 text-emerald-400" />}
-            label="Reflections"
-            value={reflectionCount}
-            sublabel={reflectionCount === 1 ? "entry" : "entries"}
-            color="emerald"
-          />
-        </div>
-      </motion.div>
-
-      {/* ── This week ──────────────────────────────────────────────── */}
-      {weekActivityCount > 0 && (
-        <motion.div variants={item}>
-          <div className="rounded-2xl bg-gradient-to-r from-surface-900/60 to-surface-900/30 border border-white/[0.05] p-5">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-orange-900/30 border border-orange-700/30 flex items-center justify-center">
-                <Flame className="w-5 h-5 text-orange-400" />
+            <span
+              className={cn(
+                "w-8 h-8 rounded-full flex items-center justify-center",
+                goalMet ? "bg-primary-600 text-white" : "bg-surface-800 text-primary-300"
+              )}
+            >
+              {goalMet ? <Check className="w-4 h-4" /> : <Target className="w-4 h-4" />}
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-surface-100">
+                {goalMet
+                  ? `Today · ${pagesToday} ${pagesToday === 1 ? "page" : "pages"} read`
+                  : `Today · ${pagesToday} of ${goal} ${goal === 1 ? "page" : "pages"}`}
+              </span>
+              <span className="block text-[11px] text-surface-500">
+                {goalMet ? "Daily goal met. May Allah accept it" : "Tap to change your daily goal"}
+              </span>
+            </span>
+          </button>
+          <div className="flex items-end gap-1.5" aria-label="This week">
+            {week.map((d, i) => (
+              <div key={i} className="flex flex-col items-center gap-1">
+                <span
+                  className={cn(
+                    "w-2.5 h-2.5 rounded-full",
+                    d.active ? "bg-primary-400" : "bg-surface-700",
+                    d.today && "ring-2 ring-primary-400/40"
+                  )}
+                />
+                <span className={cn("text-[9px]", d.today ? "text-surface-300" : "text-surface-600")}>{d.label}</span>
               </div>
-              <div>
-                <p className="text-sm font-semibold text-surface-100">
-                  This Week
-                </p>
-                <p className="text-xs text-surface-500">
-                  {weekActivityCount} activities in the last 7 days
-                </p>
-              </div>
-            </div>
-            <div className="flex items-end gap-1.5 h-16">
-              {heatmap.map((day: { date: string; count: number }, i: number) => {
-                const maxCount = Math.max(...heatmap.map((d: { count: number }) => d.count), 1);
-                const heightPct = (day.count / maxCount) * 100;
-                const dayLabel = new Date(day.date).toLocaleDateString("en-US", {
-                  weekday: "short",
-                });
-                return (
-                  <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                    <div className="w-full flex-1 flex items-end">
-                      <div
-                        className={`w-full rounded-t transition-all ${
-                          day.count > 0
-                            ? "bg-gradient-to-t from-primary-700 to-primary-400"
-                            : "bg-surface-800/50"
-                        }`}
-                        style={{ height: `${Math.max(heightPct, 4)}%` }}
-                      />
-                    </div>
-                    <p className="text-[10px] text-surface-500">{dayLabel[0]}</p>
-                  </div>
-                );
-              })}
-            </div>
+            ))}
           </div>
-        </motion.div>
+        </div>
+        {goalOpen && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {GOAL_CHOICES.map((n) => (
+              <button
+                key={n}
+                onClick={() => {
+                  setGoal(n);
+                  setGoalOpen(false);
+                }}
+                className={cn(
+                  "px-3 py-1.5 rounded-full text-xs border transition-colors",
+                  n === goal
+                    ? "bg-primary-600 border-primary-500 text-white"
+                    : "bg-surface-800/60 border-white/[0.06] text-surface-300 hover:border-primary-700/50"
+                )}
+              >
+                {n === 20 ? "20 pages (1 juz)" : `${n} ${n === 1 ? "page" : "pages"}`}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ── Verse of the day ────────────────────────────────────────── */}
+      {hydrated && <VerseOfTheDay />}
+
+      {/* ── Memorization reviews, only when some are due ────────────── */}
+      {dueCount > 0 && (
+        <Link
+          href="/memorization/review"
+          className="flex items-center gap-3 rounded-2xl bg-surface-900/60 border border-white/[0.05] p-4 hover:border-primary-700/40 transition-colors"
+        >
+          <span className="w-8 h-8 rounded-full bg-purple-900/40 flex items-center justify-center">
+            <Brain className="w-4 h-4 text-purple-300" />
+          </span>
+          <span className="flex-1 text-sm font-semibold text-surface-100">
+            Review due · {dueCount} {dueCount === 1 ? "page" : "pages"}
+          </span>
+          <ChevronRight className="w-4 h-4 text-surface-500" />
+        </Link>
       )}
 
-      {/* ── Recent surahs ──────────────────────────────────────────── */}
-      <motion.div variants={item}>
-        <div className="flex items-center justify-between mb-3">
+      {/* ── Recent surahs ───────────────────────────────────────────── */}
+      <section>
+        <div className="flex items-center justify-between mb-2">
           <h3 className="text-xs font-semibold text-surface-500 uppercase tracking-wider">
-            {recentSurahIds.length > 0 ? "Recently Read" : "Get Started"}
+            {recent.length ? "Recent" : "Surahs"}
           </h3>
-          <Link
-            href="/surah"
-            className="text-xs text-primary-400 hover:text-primary-300 flex items-center gap-1"
-          >
+          <Link href="/surah" className="text-xs text-primary-400 hover:text-primary-300 flex items-center gap-1">
             All surahs <ChevronRight className="w-3 h-3" />
           </Link>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {recentSurahs.map((surah) => {
-            if (!surah) return null;
-            return (
-              <Link key={surah.id} href={`/surah/${surah.id}`}>
-                <div className="rounded-2xl bg-surface-900/40 border border-white/[0.04] hover:border-primary-700/30 p-4 transition-all group">
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-xl bg-surface-800/60 border border-white/[0.06] flex items-center justify-center flex-shrink-0">
-                      <span className="text-xs font-bold text-surface-300">
-                        {surah.id}
-                      </span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-surface-100 truncate">
-                        {surah.name}
-                      </p>
-                      <p className="text-xs text-surface-500">
-                        {surah.versesCount} verses · {surah.revelationType}
-                      </p>
-                    </div>
-                    <p className="font-arabic text-xl text-surface-300 flex-shrink-0">
-                      {surah.nameArabic}
-                    </p>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+        <div className="flex flex-wrap gap-2">
+          {(recent.length ? recent : surahsMetadata.filter((s) => [18, 36, 67].includes(s.id))).map((s) => (
+            <Link
+              key={s.id}
+              href={`/surah/${s.id}`}
+              className="px-3 py-2 rounded-xl bg-surface-900/60 border border-white/[0.05] hover:border-primary-700/40 text-sm text-surface-200 transition-colors"
+            >
+              {s.name}
+            </Link>
+          ))}
         </div>
-      </motion.div>
-    </motion.div>
-  );
-}
-
-// ── Stat card subcomponent ────────────────────────────────────────────
-
-function StatCard({
-  icon,
-  label,
-  value,
-  sublabel,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  sublabel: string;
-  color: string;
-}) {
-  return (
-    <div className="rounded-2xl bg-surface-900/40 border border-white/[0.04] p-4">
-      <div className="flex items-center gap-2 mb-2">
-        {icon}
-        <p className="text-[10px] font-semibold text-surface-500 uppercase tracking-wider">
-          {label}
-        </p>
-      </div>
-      <p className="text-2xl font-bold text-surface-100">{value}</p>
-      <p className="text-[10px] text-surface-600 mt-0.5">{sublabel}</p>
+      </section>
     </div>
   );
 }
